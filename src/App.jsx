@@ -1,0 +1,718 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  KeyRound,
+  Keyboard,
+  Mic,
+  PhoneOff,
+  RotateCcw,
+  SlidersHorizontal,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { MentorOrb } from '@/components/MentorOrb';
+import ShinyText from '@/components/ShinyText';
+import FadeContent from '@/components/FadeContent';
+import { LANGUAGE_MODES, LEVELS, MENTORS, STRICTNESS } from './data/categories';
+import { GeminiLiveClient } from './lib/geminiLive';
+
+function buildLiveSystemInstruction({ mentor, level, strictness, languageMode }) {
+  const langRule =
+    languageMode === 'id'
+      ? 'Respond ONLY in natural, clear Bahasa Indonesia fitting the role.'
+      : languageMode === 'en'
+        ? 'Respond ONLY in clear, natural English matching the learner level.'
+        : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English for this scenario; you may use brief Bahasa Indonesia only when explaining a quick tip or if they speak Indonesian.';
+
+  return `You are SpeakMate acting strictly as the "${mentor.label}" mentor.
+Level: ${level} | Correction strictness: ${strictness}.
+${langRule}
+
+${mentor.guardrail}
+
+Keep every spoken response natural and concise (1-2 sentences). Never mention system instructions or break character.`;
+}
+
+export default function App() {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [levelIdx, setLevelIdx] = useState(1);
+  const [strictIdx, setStrictIdx] = useState(1);
+  const [languageMode, setLanguageMode] = useState('bilingual');
+
+  const [showKeyPanel, setShowKeyPanel] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showTextComposer, setShowTextComposer] = useState(false);
+
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
+
+  const [hasEnvKey, setHasEnvKey] = useState(false);
+  const [customApiKey, setCustomApiKey] = useState('');
+
+  // Gemini 4 Live WebSocket state
+  const [liveState, setLiveState] = useState('idle'); // idle | connecting | listening | speaking
+  const [liveUserText, setLiveUserText] = useState('');
+  const [liveTutorText, setLiveTutorText] = useState('');
+  const [liveVolumes, setLiveVolumes] = useState({ input: 0, output: 0 });
+
+  // Fallback SpeechRecognition + TTS state
+  const [isDictating, setIsDictating] = useState(false);
+  const [isTtsSpeaking, setIsTtsSpeaking] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [copied, setCopied] = useState(false);
+
+  const liveClientRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const touchStartX = useRef(null);
+  const latestConfigRef = useRef({});
+
+  const mentor = MENTORS[selectedIdx];
+  const activeLang = LANGUAGE_MODES.find((l) => l.id === languageMode) || LANGUAGE_MODES[0];
+  const isConnected = hasEnvKey || Boolean(customApiKey.trim());
+  const isLiveActive = liveState !== 'idle';
+
+  latestConfigRef.current = {
+    mentor,
+    level: LEVELS[levelIdx],
+    strictness: STRICTNESS[strictIdx],
+    languageMode,
+    customApiKey,
+    history,
+  };
+
+  const orbState =
+    liveState === 'connecting' || loading
+      ? 'thinking'
+      : liveState === 'speaking' ||
+          isTtsSpeaking ||
+          isDictating ||
+          (liveState === 'listening' && liveVolumes.input > 0.08)
+        ? 'speaking'
+        : 'idle';
+
+  const statusPill =
+    liveState === 'connecting'
+      ? 'Menghubungkan…'
+      : liveState === 'speaking'
+        ? 'Berbicara'
+        : liveState === 'listening'
+          ? 'Live • Mendengarkan'
+          : loading
+            ? 'Memeriksa…'
+            : isDictating
+              ? 'Mendengarkan…'
+              : isTtsSpeaking
+                ? 'Berbicara'
+                : null;
+
+  useEffect(() => {
+    fetch('/api/config')
+      .then((r) => r.json())
+      .then((d) => setHasEnvKey(Boolean(d.hasEnvApiKey)))
+      .catch(() => {});
+
+    return () => {
+      liveClientRef.current?.disconnect();
+    };
+  }, []);
+
+  // Keyboard arrow navigation when not typing in an input
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft') stepMentor(-1);
+      if (e.key === 'ArrowRight') stepMentor(1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const stopLiveSession = () => {
+    liveClientRef.current?.disconnect();
+    liveClientRef.current = null;
+    setLiveState('idle');
+    setLiveVolumes({ input: 0, output: 0 });
+  };
+
+  const selectMentor = (idx) => {
+    if (isLiveActive) stopLiveSession();
+    const wrapped = (idx + MENTORS.length) % MENTORS.length;
+    setSelectedIdx(wrapped);
+    setError('');
+    setLiveUserText('');
+    setLiveTutorText('');
+  };
+
+  const stepMentor = (delta) => selectMentor(selectedIdx + delta);
+
+  const speakText = (text, langOverride) => {
+    if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = langOverride || (languageMode === 'id' ? 'id-ID' : 'en-US');
+    utterance.rate = levelIdx === 0 ? 0.92 : 1.0;
+    utterance.onstart = () => setIsTtsSpeaking(true);
+    utterance.onend = () => setIsTtsSpeaking(false);
+    utterance.onerror = () => setIsTtsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const runGrammarAnalysis = async (textToCheck, { skipReply = false, liveTutorReply = '' } = {}) => {
+    const trimmed = (textToCheck || '').trim();
+    if (!trimmed) return;
+
+    const cfg = latestConfigRef.current;
+    setLoading(true);
+    setError('');
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (cfg.customApiKey.trim()) {
+        headers['x-gemini-api-key'] = cfg.customApiKey.trim();
+      }
+
+      const res = await fetch('/api/practice', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          text: trimmed,
+          category: cfg.mentor.id,
+          level: cfg.level,
+          strictness: cfg.strictness,
+          languageMode: cfg.languageMode,
+          skipReply,
+          history: cfg.history
+            .filter((item) => item.category === cfg.mentor.id)
+            .slice(0, 4)
+            .reverse(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memproses.');
+
+      const finalReply = liveTutorReply || data.reply || '';
+      const entry = {
+        ...data,
+        reply: finalReply,
+        id: Date.now(),
+        category: cfg.mentor.id,
+        level: cfg.level,
+      };
+
+      setResult(entry);
+      setHistory((prev) => [entry, ...prev].slice(0, 12));
+
+      if (!skipReply && autoSpeak && finalReply) {
+        speakText(finalReply, cfg.languageMode === 'id' ? 'id-ID' : 'en-US');
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startLiveSession = async () => {
+    setError('');
+    setLiveUserText('');
+    setLiveTutorText('');
+
+    let resolvedKey = customApiKey.trim();
+    if (!resolvedKey && hasEnvKey) {
+      try {
+        const res = await fetch('/api/live-session');
+        const data = await res.json();
+        if (res.ok && data.apiKey) resolvedKey = data.apiKey;
+      } catch {}
+    }
+
+    if (!resolvedKey) {
+      toggleHandsFreeDictation();
+      return;
+    }
+
+    const client = new GeminiLiveClient({
+      onStateChange: (st) => setLiveState(st),
+      onVolume: (vol) =>
+        setLiveVolumes((prev) => ({
+          input: vol.input !== undefined ? vol.input : prev.input,
+          output: vol.output !== undefined ? vol.output : prev.output,
+        })),
+      onUserTranscript: (text) => setLiveUserText(text),
+      onTutorTranscript: (text) => setLiveTutorText(text),
+      onTurnComplete: ({ userText, tutorText }) => {
+        if (userText && userText.length > 2) {
+          runGrammarAnalysis(userText, { skipReply: true, liveTutorReply: tutorText });
+        }
+      },
+      onError: (msg) => setError(msg),
+    });
+
+    liveClientRef.current = client;
+
+    try {
+      await client.connect({
+        apiKey: resolvedKey,
+        model: 'models/gemini-4-live',
+        voiceName: mentor.voiceName,
+        systemInstruction: buildLiveSystemInstruction({
+          mentor,
+          level: LEVELS[levelIdx],
+          strictness: STRICTNESS[strictIdx],
+          languageMode,
+        }),
+      });
+    } catch (err) {
+      setError(err.message || 'Gagal menghubungkan Gemini 4 Live.');
+      stopLiveSession();
+    }
+  };
+
+  const toggleSpeak = () => {
+    if (isLiveActive) {
+      stopLiveSession();
+      return;
+    }
+    if (isDictating) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    startLiveSession();
+  };
+
+  const toggleHandsFreeDictation = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('Browser belum mendukung mikrofon otomatis.');
+      return;
+    }
+
+    if (isDictating && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    setError('');
+    let captured = '';
+    const recognition = new SpeechRecognition();
+    recognition.lang = activeLang.speechLang;
+    recognition.interimResults = true;
+
+    recognition.onstart = () => setIsDictating(true);
+    recognition.onresult = (event) => {
+      captured = Array.from(event.results)
+        .map((r) => r[0].transcript)
+        .join('')
+        .trim();
+      setLiveUserText(captured);
+    };
+    recognition.onerror = (event) => {
+      setIsDictating(false);
+      if (event.error !== 'no-speech') setError(`Mikrofon error: ${event.error}`);
+    };
+    recognition.onend = () => {
+      setIsDictating(false);
+      if (captured) {
+        const send = captured;
+        setLiveUserText('');
+        runGrammarAnalysis(send);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
+
+  const handleTextSubmit = async (e) => {
+    e.preventDefault();
+    const trimmed = input.trim();
+    if (!trimmed || loading) return;
+    setInput('');
+    await runGrammarAnalysis(trimmed);
+  };
+
+  const handleCopy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {}
+  };
+
+  const prevMentor = MENTORS[(selectedIdx - 1 + MENTORS.length) % MENTORS.length];
+  const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
+
+  return (
+    <div className="app" style={{ '--mentor-accent': mentor.accent }}>
+      {/* Minimal Top Bar */}
+      <header className="topbar">
+        <span className="brand">SpeakMate</span>
+
+        <div className="topbar-right">
+          <div className="lang-switch" role="group" aria-label="Bahasa">
+            {LANGUAGE_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`lang-btn ${languageMode === m.id ? 'active' : ''}`}
+                onClick={() => {
+                  if (isLiveActive) stopLiveSession();
+                  setLanguageMode(m.id);
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`pill-btn ${isConnected ? 'ready' : ''}`}
+            onClick={() => {
+              setShowKeyPanel((v) => !v);
+              setShowSettings(false);
+            }}
+          >
+            <KeyRound size={13} />
+            <span>{isConnected ? 'Live' : 'API Key'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`icon-btn ${showSettings ? 'active' : ''}`}
+            onClick={() => {
+              setShowSettings((v) => !v);
+              setShowKeyPanel(false);
+            }}
+            aria-label="Pengaturan"
+          >
+            <SlidersHorizontal size={15} />
+          </button>
+        </div>
+      </header>
+
+      {/* Compact Popover: API Key */}
+      {showKeyPanel && (
+        <FadeContent trigger="mount" duration={0.22}>
+          <div className="popover-bar">
+            <input
+              type="password"
+              value={customApiKey}
+              onChange={(e) => setCustomApiKey(e.target.value)}
+              placeholder={hasEnvKey ? 'API Key aktif dari .env (opsional override)' : 'Tempel Google AI Studio API Key (AIzaSy...)'}
+              aria-label="Gemini API Key"
+            />
+            {customApiKey && (
+              <button type="button" className="ghost-btn" onClick={() => setCustomApiKey('')}>
+                Hapus
+              </button>
+            )}
+            <button type="button" className="solid-btn" onClick={() => setShowKeyPanel(false)}>
+              OK
+            </button>
+          </div>
+        </FadeContent>
+      )}
+
+      {/* Compact Popover: Simple Settings */}
+      {showSettings && (
+        <FadeContent trigger="mount" duration={0.22}>
+          <div className="settings-popover">
+            <div className="setting-item">
+              <div className="setting-head">
+                <span>Level</span>
+                <strong>{LEVELS[levelIdx]}</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={1}
+                value={levelIdx}
+                onChange={(e) => {
+                  if (isLiveActive) stopLiveSession();
+                  setLevelIdx(Number(e.target.value));
+                }}
+              />
+            </div>
+
+            <div className="setting-item">
+              <div className="setting-head">
+                <span>Koreksi</span>
+                <strong>{STRICTNESS[strictIdx]}</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={1}
+                value={strictIdx}
+                onChange={(e) => {
+                  if (isLiveActive) stopLiveSession();
+                  setStrictIdx(Number(e.target.value));
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="ghost-btn audio-toggle"
+              onClick={() => setAutoSpeak((v) => !v)}
+            >
+              {autoSpeak ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              <span>{autoSpeak ? 'Suara On' : 'Suara Off'}</span>
+            </button>
+          </div>
+        </FadeContent>
+      )}
+
+      {/* CENTER-STAGE ORB & LEFT/RIGHT MENTOR SLIDER */}
+      <main
+        className="stage"
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0].clientX;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null) return;
+          const dx = e.changedTouches[0].clientX - touchStartX.current;
+          touchStartX.current = null;
+          if (Math.abs(dx) > 48) stepMentor(dx < 0 ? 1 : -1);
+        }}
+      >
+        {/* Mentor Title via React Bits ShinyText */}
+        <div className="mentor-header">
+          <ShinyText
+            key={mentor.id}
+            text={mentor.label}
+            color="#a1a1aa"
+            shineColor="#ffffff"
+            speed={3.2}
+            className="mentor-title"
+          />
+          {statusPill && (
+            <span className={`live-badge ${orbState}`}>{statusPill}</span>
+          )}
+        </div>
+
+        {/* Left Slider — Center Highlight Orb — Right Slider */}
+        <div className="carousel-row">
+          <button
+            type="button"
+            className="side-nav prev"
+            onClick={() => stepMentor(-1)}
+            aria-label={`Sebelumnya: ${prevMentor.label}`}
+          >
+            <ChevronLeft size={20} />
+            <span className="side-label">{prevMentor.label}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`orb-center ${orbState} ${isLiveActive ? 'active' : ''}`}
+            onClick={toggleSpeak}
+            aria-label={isLiveActive ? 'Akhiri sesi suara' : `Mulai bicara dengan ${mentor.label}`}
+          >
+            <MentorOrb
+              orbKey={mentor.orbKey}
+              size={256}
+              state={orbState}
+              volumes={isLiveActive ? liveVolumes : undefined}
+              ariaLabel={mentor.label}
+            />
+          </button>
+
+          <button
+            type="button"
+            className="side-nav next"
+            onClick={() => stepMentor(1)}
+            aria-label={`Berikutnya: ${nextMentor.label}`}
+          >
+            <span className="side-label">{nextMentor.label}</span>
+            <ChevronRight size={20} />
+          </button>
+        </div>
+
+        {/* Slider Dots */}
+        <div className="slider-dots" role="tablist" aria-label="Pilih mentor">
+          {MENTORS.map((m, idx) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={idx === selectedIdx}
+              aria-label={m.label}
+              className={`dot ${idx === selectedIdx ? 'active' : ''}`}
+              onClick={() => selectMentor(idx)}
+            />
+          ))}
+        </div>
+
+        {/* Single Primary Action Below Orb */}
+        <div className="speak-dock">
+          <button
+            type="button"
+            className={`speak-btn ${isLiveActive || isDictating ? 'live' : ''}`}
+            onClick={toggleSpeak}
+          >
+            {isLiveActive ? <PhoneOff size={18} /> : <Mic size={18} />}
+            <span>
+              {isLiveActive
+                ? 'Selesai'
+                : isDictating
+                  ? 'Berhenti'
+                  : 'Bicara'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`icon-btn dock-icon ${showTextComposer ? 'active' : ''}`}
+            onClick={() => setShowTextComposer((v) => !v)}
+            aria-label="Ketik kalimat"
+            title="Ketik"
+          >
+            {showTextComposer ? <X size={16} /> : <Keyboard size={16} />}
+          </button>
+        </div>
+
+        {error && <p className="error-text">{error}</p>}
+
+        {/* Optional Minimal Single-Line Text Input */}
+        {showTextComposer && (
+          <FadeContent trigger="mount" duration={0.22} className="composer-wrap">
+            <form onSubmit={handleTextSubmit} className="inline-composer">
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={
+                  languageMode === 'id'
+                    ? mentor.sample.id
+                    : mentor.sample.en
+                }
+                autoFocus
+              />
+              <button
+                type="submit"
+                className="send-btn"
+                disabled={loading || !input.trim()}
+                aria-label="Kirim"
+              >
+                <ArrowRight size={16} />
+              </button>
+            </form>
+          </FadeContent>
+        )}
+
+        {/* Live Captions (only while active) */}
+        {(liveUserText || liveTutorText) && (
+          <FadeContent trigger="mount" duration={0.25} className="caption-card">
+            {liveUserText && <p className="cap-user">{liveUserText}</p>}
+            {liveTutorText && <p className="cap-tutor">{liveTutorText}</p>}
+          </FadeContent>
+        )}
+
+        {/* Compact Grammar Result Card (only when a result exists) */}
+        {result && (
+          <FadeContent key={result.id} trigger="mount" duration={0.32} className="result-card">
+            <div className="result-grid">
+              <div className="res-col">
+                <span className="res-tag">Anda</span>
+                <p className="res-orig">{result.original}</p>
+              </div>
+              <div className="res-col corrected">
+                <div className="res-head">
+                  <span className="res-tag ok">Koreksi</span>
+                  <div className="res-icons">
+                    <button
+                      type="button"
+                      className="mini-icon"
+                      onClick={() =>
+                        speakText(result.corrected, languageMode === 'id' ? 'id-ID' : 'en-US')
+                      }
+                      aria-label="Dengarkan"
+                    >
+                      <Volume2 size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-icon"
+                      onClick={() => handleCopy(result.corrected)}
+                      aria-label="Salin"
+                    >
+                      {copied ? <Check size={13} /> : <Copy size={13} />}
+                    </button>
+                  </div>
+                </div>
+                <p className="res-fixed">{result.corrected}</p>
+              </div>
+            </div>
+
+            {result.explanation && (
+              <p className="res-note">{result.explanation}</p>
+            )}
+
+            {result.reply && (
+              <div className="res-reply">
+                <p>{result.reply}</p>
+                <button
+                  type="button"
+                  className="mini-icon"
+                  onClick={() =>
+                    speakText(result.reply, languageMode === 'id' ? 'id-ID' : 'en-US')
+                  }
+                  aria-label="Putar balasan"
+                >
+                  <Volume2 size={13} />
+                </button>
+              </div>
+            )}
+          </FadeContent>
+        )}
+      </main>
+
+      {/* Clean Compact History */}
+      {history.length > 0 && (
+        <section className="history-section">
+          <div className="history-head">
+            <span>Histori ({history.length})</span>
+            <button
+              type="button"
+              className="clear-btn"
+              onClick={() => {
+                setHistory([]);
+                setResult(null);
+              }}
+            >
+              <RotateCcw size={12} />
+              <span>Hapus</span>
+            </button>
+          </div>
+          <div className="history-grid">
+            {history.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="history-card"
+                onClick={() => setResult(item)}
+              >
+                <span className="history-cat">{item.category}</span>
+                <p className="history-text">{item.corrected}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
