@@ -33,6 +33,15 @@ import {
   saveUserHistory,
   saveUserSession,
 } from './lib/storage';
+import {
+  clearCloudSessions,
+  fetchCloudSessions,
+  mapSupabaseUser,
+  saveCloudSession,
+  signOutSupabase,
+  supabase,
+  upsertUserProfile,
+} from './lib/supabase';
 
 function buildLiveSystemInstruction({ mentor, level, strictness, languageMode }) {
   const langRule =
@@ -146,7 +155,35 @@ export default function App() {
       .then((d) => setHasEnvKey(Boolean(d.hasEnvApiKey)))
       .catch(() => {});
 
+    let authSub = null;
+    if (supabase) {
+      const syncAuthUser = async (authUser) => {
+        if (!authUser) return;
+        const mapped = mapSupabaseUser(authUser);
+        setUser(mapped);
+        saveUserSession(mapped);
+        setView((prev) => (prev === 'landing' || prev === 'login' ? 'setup' : prev));
+        await upsertUserProfile(mapped);
+        const cloudSessions = await fetchCloudSessions(mapped.id);
+        setSessionHistory(cloudSessions);
+      };
+
+      supabase.auth.getUser().then(({ data }) => {
+        if (data?.user) syncAuthUser(data.user);
+      });
+
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_IN' && session?.user) {
+          syncAuthUser(session.user);
+        } else if (event === 'SIGNED_OUT') {
+          setUser((prev) => (prev?.isCloud ? null : prev));
+        }
+      });
+      authSub = data?.subscription;
+    }
+
     return () => {
+      authSub?.unsubscribe();
       liveClientRef.current?.disconnect();
     };
   }, []);
@@ -178,15 +215,24 @@ export default function App() {
     setLiveVolumes({ input: 0, output: 0 });
   };
 
-  const handleLoginComplete = (loggedUser) => {
+  const handleLoginComplete = async (loggedUser) => {
     setUser(loggedUser);
     saveUserSession(loggedUser);
-    setSessionHistory(loadUserHistory(loggedUser.id));
     setView('setup');
+    if (loggedUser.isCloud) {
+      await upsertUserProfile(loggedUser);
+      const cloudSessions = await fetchCloudSessions(loggedUser.id);
+      setSessionHistory(cloudSessions);
+    } else {
+      setSessionHistory(loadUserHistory(loggedUser.id));
+    }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     stopLiveSession();
+    if (user?.isCloud) {
+      await signOutSupabase();
+    }
     setUser(null);
     saveUserSession(null);
     setSessionHistory([]);
@@ -256,11 +302,21 @@ export default function App() {
             },
       };
 
-      setActiveSummary(finished);
+      let savedEntry = finished;
+      if (user?.isCloud) {
+        const cloudSaved = await saveCloudSession(
+          user.id,
+          { ...finished, languageMode },
+          turnsSnapshot
+        );
+        if (cloudSaved) savedEntry = cloudSaved;
+      }
+
+      setActiveSummary(savedEntry);
       if (user) {
-        const updated = [finished, ...sessionHistory].slice(0, 24);
+        const updated = [savedEntry, ...sessionHistory].slice(0, 24);
         setSessionHistory(updated);
-        saveUserHistory(user.id, updated);
+        if (!user.isCloud) saveUserHistory(user.id, updated);
       }
     } catch {
       const fallback = {
@@ -520,9 +576,13 @@ export default function App() {
           setSummaryLoading(false);
           setView('summary');
         }}
-        onClearHistory={() => {
+        onClearHistory={async () => {
           setSessionHistory([]);
-          saveUserHistory(user.id, []);
+          if (user.isCloud) {
+            await clearCloudSessions(user.id);
+          } else {
+            saveUserHistory(user.id, []);
+          }
         }}
         onStartSession={handleStartSession}
         onGoHome={() => setView('landing')}

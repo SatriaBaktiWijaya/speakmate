@@ -40,7 +40,11 @@ export function SessionSetup({
             Beranda
           </button>
           <span className="user-pill">
-            <span className="user-avatar">{user.name.charAt(0).toUpperCase()}</span>
+            {user.avatarUrl ? (
+              <img src={user.avatarUrl} alt="" className="user-avatar-img" referrerPolicy="no-referrer" />
+            ) : (
+              <span className="user-avatar">{user.name.charAt(0).toUpperCase()}</span>
+            )}
             <span>{user.name}</span>
           </span>
           <button type="button" className="icon-btn" onClick={onLogout} title="Keluar" aria-label="Keluar">
