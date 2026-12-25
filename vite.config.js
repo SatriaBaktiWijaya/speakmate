@@ -133,6 +133,110 @@ function speakmateApiPlugin() {
           return sendJson(200, { apiKey: envKey, model: 'models/gemini-4-live' });
         }
 
+        if (req.method === 'POST' && req.url === '/api/session-summary') {
+          let rawBody = '';
+          for await (const chunk of req) rawBody += chunk;
+
+          let payload;
+          try {
+            payload = JSON.parse(rawBody || '{}');
+          } catch {
+            return sendJson(400, { error: 'Invalid JSON payload' });
+          }
+
+          const turns = Array.isArray(payload.turns) ? payload.turns : [];
+          const category = payload.category || 'Daily Chat';
+          const level = payload.level || 'Intermediate';
+          const durationSec = Number(payload.durationSec) || 0;
+          const apiKey = (req.headers['x-gemini-api-key'] || '').toString().trim() || envKey;
+
+          if (turns.length === 0) {
+            return sendJson(200, {
+              score: 0,
+              summary: 'Sesi diakhiri sebelum ada percakapan yang tercatat.',
+              strengths: ['Siap memulai latihan di sesi berikutnya.'],
+              improvements: ['Coba ucapkan minimal 2–3 kalimat agar tutor bisa memberi kesimpulan lengkap.'],
+              keyCorrections: [],
+            });
+          }
+
+          if (!apiKey) {
+            const keyCorrections = turns
+              .filter((t) => t.original && t.corrected && t.original !== t.corrected)
+              .slice(0, 3)
+              .map((t) => `${t.original} → ${t.corrected}`);
+
+            return sendJson(200, {
+              score: 82,
+              summary: `Anda menyelesaikan ${turns.length} percakapan pada sesi ${category} (${level}). Alur komunikasi sudah cukup jelas dan konsisten.`,
+              strengths: [
+                'Berani langsung mempraktikkan kalimat sesuai topik.',
+                'Struktur gagasan utama mudah dipahami.',
+              ],
+              improvements: [
+                'Perhatikan konsistensi tenses dan pilihan frasa natural.',
+                'Tambahkan API Key untuk analisis kesimpulan mendalam dari Gemini 3.5 Flash Lite.',
+              ],
+              keyCorrections,
+            });
+          }
+
+          const transcriptBlock = turns
+            .map(
+              (t, i) =>
+                `Turn ${i + 1}:\n- User: ${t.original}\n- Corrected: ${t.corrected || t.original}\n- Tutor: ${t.reply || ''}`
+            )
+            .join('\n\n');
+
+          const summaryPrompt = `You are SpeakMate, evaluating a completed speaking practice session.
+Category: ${category}
+Level: ${level}
+Duration: ${durationSec} seconds
+
+Session Transcript:
+${transcriptBlock}
+
+Return ONLY valid JSON in Bahasa Indonesia with these exact keys:
+- "score": integer 1-100 reflecting clarity, grammar, and relevance to "${category}".
+- "summary": 2 crisp sentences in Bahasa Indonesia summarizing the user's performance in this session.
+- "strengths": array of 2 concise strings in Bahasa Indonesia highlighting what the user did well.
+- "improvements": array of 2 concise strings in Bahasa Indonesia on what to focus on next.
+- "keyCorrections": array of up to 3 strings formatted as "original → corrected" showing the most useful improvements from the session.`;
+
+          try {
+            const apiRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: summaryPrompt }] }],
+                  generationConfig: { responseMimeType: 'application/json' },
+                }),
+              }
+            );
+
+            const data = await apiRes.json();
+            if (!apiRes.ok) {
+              return sendJson(apiRes.status, {
+                error: data.error?.message || 'Gagal membuat kesimpulan sesi',
+              });
+            }
+
+            const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+            const parsed = JSON.parse(rawText);
+            return sendJson(200, {
+              score: Number(parsed.score) || 80,
+              summary: parsed.summary || 'Sesi latihan selesai dengan baik.',
+              strengths: Array.isArray(parsed.strengths) ? parsed.strengths.slice(0, 3) : [],
+              improvements: Array.isArray(parsed.improvements) ? parsed.improvements.slice(0, 3) : [],
+              keyCorrections: Array.isArray(parsed.keyCorrections) ? parsed.keyCorrections.slice(0, 3) : [],
+            });
+          } catch (err) {
+            return sendJson(500, { error: err.message || 'Server error' });
+          }
+        }
+
         if (req.method === 'POST' && req.url === '/api/practice') {
           let rawBody = '';
           for await (const chunk of req) rawBody += chunk;

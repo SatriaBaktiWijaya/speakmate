@@ -102,3 +102,12 @@ export const LANGUAGE_MODES = [
   { id: 'en', label: 'EN', speechLang: 'en-US' },
   { id: 'id', label: 'ID', speechLang: 'id-ID' },
 ];
+
+export const AI_VOICES = [
+  { id: 'Aoede', label: 'Aoede', tone: 'Hangat' },
+  { id: 'Puck', label: 'Puck', tone: 'Santai' },
+  { id: 'Charon', label: 'Charon', tone: 'Tegas' },
+  { id: 'Kore', label: 'Kore', tone: 'Jernih' },
+  { id: 'Fenrir', label: 'Fenrir', tone: 'Dalam' },
+  { id: 'Zephyr', label: 'Zephyr', tone: 'Ringan' },
+];

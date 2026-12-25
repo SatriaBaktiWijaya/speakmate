@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   KeyRound,
   Keyboard,
@@ -11,15 +12,27 @@ import {
   PhoneOff,
   RotateCcw,
   SlidersHorizontal,
+  Square,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
+import { LandingPage } from '@/components/LandingPage';
+import { LoginView } from '@/components/LoginView';
+import { SessionSetup } from '@/components/SessionSetup';
+import { SessionSummary } from '@/components/SessionSummary';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
-import { LANGUAGE_MODES, LEVELS, MENTORS, STRICTNESS } from './data/categories';
+import { AI_VOICES, LANGUAGE_MODES, LEVELS, MENTORS, STRICTNESS } from './data/categories';
 import { GeminiLiveClient } from './lib/geminiLive';
+import {
+  formatDuration,
+  loadUserHistory,
+  loadUserSession,
+  saveUserHistory,
+  saveUserSession,
+} from './lib/storage';
 
 function buildLiveSystemInstruction({ mentor, level, strictness, languageMode }) {
   const langRule =
@@ -39,10 +52,15 @@ Keep every spoken response natural and concise (1-2 sentences). Never mention sy
 }
 
 export default function App() {
+  const initialUser = loadUserSession();
+  const [user, setUser] = useState(initialUser);
+  const [view, setView] = useState(initialUser ? 'setup' : 'landing'); // landing | login | setup | active | summary
+
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [levelIdx, setLevelIdx] = useState(1);
   const [strictIdx, setStrictIdx] = useState(1);
   const [languageMode, setLanguageMode] = useState('bilingual');
+  const [voiceOverride, setVoiceOverride] = useState('auto'); // 'auto' uses mentor's default voice
 
   const [showKeyPanel, setShowKeyPanel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -52,13 +70,21 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-  const [history, setHistory] = useState([]);
+
+  // Per-session turns & persisted past sessions
+  const [sessionTurns, setSessionTurns] = useState([]);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [sessionHistory, setSessionHistory] = useState(() =>
+    initialUser ? loadUserHistory(initialUser.id) : []
+  );
+  const [activeSummary, setActiveSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   const [hasEnvKey, setHasEnvKey] = useState(false);
   const [customApiKey, setCustomApiKey] = useState('');
 
   // Gemini 4 Live WebSocket state
-  const [liveState, setLiveState] = useState('idle'); // idle | connecting | listening | speaking
+  const [liveState, setLiveState] = useState('idle');
   const [liveUserText, setLiveUserText] = useState('');
   const [liveTutorText, setLiveTutorText] = useState('');
   const [liveVolumes, setLiveVolumes] = useState({ input: 0, output: 0 });
@@ -75,6 +101,7 @@ export default function App() {
   const latestConfigRef = useRef({});
 
   const mentor = MENTORS[selectedIdx];
+  const resolvedVoice = voiceOverride === 'auto' ? mentor.voiceName : voiceOverride;
   const activeLang = LANGUAGE_MODES.find((l) => l.id === languageMode) || LANGUAGE_MODES[0];
   const isConnected = hasEnvKey || Boolean(customApiKey.trim());
   const isLiveActive = liveState !== 'idle';
@@ -85,7 +112,7 @@ export default function App() {
     strictness: STRICTNESS[strictIdx],
     languageMode,
     customApiKey,
-    history,
+    sessionTurns,
   };
 
   const orbState =
@@ -124,8 +151,16 @@ export default function App() {
     };
   }, []);
 
-  // Keyboard arrow navigation when not typing in an input
+  // Active session timer
   useEffect(() => {
+    if (view !== 'active') return undefined;
+    const id = setInterval(() => setSessionSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [view]);
+
+  // Keyboard arrow navigation in setup & active views
+  useEffect(() => {
+    if (view !== 'setup' && view !== 'active') return undefined;
     const onKey = (e) => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -141,6 +176,107 @@ export default function App() {
     liveClientRef.current = null;
     setLiveState('idle');
     setLiveVolumes({ input: 0, output: 0 });
+  };
+
+  const handleLoginComplete = (loggedUser) => {
+    setUser(loggedUser);
+    saveUserSession(loggedUser);
+    setSessionHistory(loadUserHistory(loggedUser.id));
+    setView('setup');
+  };
+
+  const handleLogout = () => {
+    stopLiveSession();
+    setUser(null);
+    saveUserSession(null);
+    setSessionHistory([]);
+    setView('landing');
+  };
+
+  const handleStartSession = () => {
+    setSessionTurns([]);
+    setSessionSeconds(0);
+    setResult(null);
+    setError('');
+    setLiveUserText('');
+    setLiveTutorText('');
+    setShowKeyPanel(false);
+    setShowSettings(false);
+    setView('active');
+  };
+
+  const handleEndSession = async () => {
+    stopLiveSession();
+    recognitionRef.current?.stop();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    const turnsSnapshot = [...sessionTurns].reverse();
+    const draftSession = {
+      id: Date.now(),
+      category: mentor.label,
+      level: LEVELS[levelIdx],
+      durationSec: sessionSeconds,
+      turnsCount: turnsSnapshot.length,
+      lastCorrected: turnsSnapshot[turnsSnapshot.length - 1]?.corrected || '',
+      createdAt: Date.now(),
+      report: null,
+    };
+
+    setActiveSummary(draftSession);
+    setSummaryLoading(true);
+    setView('summary');
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (customApiKey.trim()) headers['x-gemini-api-key'] = customApiKey.trim();
+
+      const res = await fetch('/api/session-summary', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          turns: turnsSnapshot,
+          category: mentor.label,
+          level: LEVELS[levelIdx],
+          durationSec: sessionSeconds,
+        }),
+      });
+      const report = await res.json();
+      const finished = {
+        ...draftSession,
+        report: res.ok
+          ? report
+          : {
+              score: 0,
+              summary: report.error || 'Kesimpulan tidak dapat dibuat saat ini.',
+              strengths: [],
+              improvements: [],
+              keyCorrections: [],
+            },
+      };
+
+      setActiveSummary(finished);
+      if (user) {
+        const updated = [finished, ...sessionHistory].slice(0, 24);
+        setSessionHistory(updated);
+        saveUserHistory(user.id, updated);
+      }
+    } catch {
+      const fallback = {
+        ...draftSession,
+        report: {
+          score: 0,
+          summary: 'Sesi selesai. Koneksi ke server gagal saat menyusun kesimpulan.',
+          strengths: [],
+          improvements: [],
+          keyCorrections: [],
+        },
+      };
+      setActiveSummary(fallback);
+    } finally {
+      setSummaryLoading(false);
+    }
   };
 
   const selectMentor = (idx) => {
@@ -190,7 +326,7 @@ export default function App() {
           strictness: cfg.strictness,
           languageMode: cfg.languageMode,
           skipReply,
-          history: cfg.history
+          history: cfg.sessionTurns
             .filter((item) => item.category === cfg.mentor.id)
             .slice(0, 4)
             .reverse(),
@@ -210,7 +346,7 @@ export default function App() {
       };
 
       setResult(entry);
-      setHistory((prev) => [entry, ...prev].slice(0, 12));
+      setSessionTurns((prev) => [entry, ...prev].slice(0, 30));
 
       if (!skipReply && autoSpeak && finalReply) {
         speakText(finalReply, cfg.languageMode === 'id' ? 'id-ID' : 'en-US');
@@ -264,7 +400,7 @@ export default function App() {
       await client.connect({
         apiKey: resolvedKey,
         model: 'models/gemini-4-live',
-        voiceName: mentor.voiceName,
+        voiceName: resolvedVoice,
         systemInstruction: buildLiveSystemInstruction({
           mentor,
           level: LEVELS[levelIdx],
@@ -349,14 +485,74 @@ export default function App() {
     } catch {}
   };
 
+  // --- VIEW ROUTING ---
+  if (view === 'landing') {
+    return (
+      <LandingPage
+        onStart={() => setView(user ? 'setup' : 'login')}
+        onLogin={() => setView('login')}
+      />
+    );
+  }
+
+  if (view === 'login') {
+    return <LoginView onBack={() => setView('landing')} onComplete={handleLoginComplete} />;
+  }
+
+  if (view === 'setup' && user) {
+    return (
+      <SessionSetup
+        user={user}
+        selectedIdx={selectedIdx}
+        onSelectMentor={selectMentor}
+        languageMode={languageMode}
+        onSelectLanguage={setLanguageMode}
+        levelIdx={levelIdx}
+        onSelectLevel={setLevelIdx}
+        sessionHistory={sessionHistory}
+        onOpenSummary={(saved) => {
+          setActiveSummary(saved);
+          setSummaryLoading(false);
+          setView('summary');
+        }}
+        onClearHistory={() => {
+          setSessionHistory([]);
+          saveUserHistory(user.id, []);
+        }}
+        onStartSession={handleStartSession}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (view === 'summary') {
+    return (
+      <SessionSummary
+        session={activeSummary}
+        loading={summaryLoading}
+        onBackToSetup={() => setView('setup')}
+        onNewSession={handleStartSession}
+      />
+    );
+  }
+
+  // --- ACTIVE SESSION STUDIO ---
   const prevMentor = MENTORS[(selectedIdx - 1 + MENTORS.length) % MENTORS.length];
   const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
 
   return (
     <div className="app" style={{ '--mentor-accent': mentor.accent }}>
-      {/* Minimal Top Bar */}
       <header className="topbar">
-        <span className="brand">SpeakMate</span>
+        <div className="session-left">
+          <span className="timer-badge">
+            <Clock size={12} />
+            <span>{formatDuration(sessionSeconds)}</span>
+          </span>
+          <button type="button" className="end-session-btn" onClick={handleEndSession}>
+            <Square size={11} />
+            <span>Akhiri Sesi</span>
+          </button>
+        </div>
 
         <div className="topbar-right">
           <div className="lang-switch" role="group" aria-label="Bahasa">
@@ -401,7 +597,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Compact Popover: API Key */}
       {showKeyPanel && (
         <FadeContent trigger="mount" duration={0.22}>
           <div className="popover-bar">
@@ -409,7 +604,11 @@ export default function App() {
               type="password"
               value={customApiKey}
               onChange={(e) => setCustomApiKey(e.target.value)}
-              placeholder={hasEnvKey ? 'API Key aktif dari .env (opsional override)' : 'Tempel Google AI Studio API Key (AIzaSy...)'}
+              placeholder={
+                hasEnvKey
+                  ? 'API Key aktif dari .env (opsional override)'
+                  : 'Tempel Google AI Studio API Key (AIzaSy...)'
+              }
               aria-label="Gemini API Key"
             />
             {customApiKey && (
@@ -424,7 +623,6 @@ export default function App() {
         </FadeContent>
       )}
 
-      {/* Compact Popover: Simple Settings */}
       {showSettings && (
         <FadeContent trigger="mount" duration={0.22}>
           <div className="settings-popover">
@@ -472,6 +670,38 @@ export default function App() {
               {autoSpeak ? <Volume2 size={15} /> : <VolumeX size={15} />}
               <span>{autoSpeak ? 'Suara On' : 'Suara Off'}</span>
             </button>
+
+            <div className="voice-picker-row">
+              <div className="setting-head">
+                <span>Suara Google AI</span>
+                <strong>{voiceOverride === 'auto' ? `Auto (${mentor.voiceName})` : voiceOverride}</strong>
+              </div>
+              <div className="voice-pills">
+                <button
+                  type="button"
+                  className={`voice-pill ${voiceOverride === 'auto' ? 'active' : ''}`}
+                  onClick={() => {
+                    if (isLiveActive) stopLiveSession();
+                    setVoiceOverride('auto');
+                  }}
+                >
+                  Auto
+                </button>
+                {AI_VOICES.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`voice-pill ${voiceOverride === v.id ? 'active' : ''}`}
+                    onClick={() => {
+                      if (isLiveActive) stopLiveSession();
+                      setVoiceOverride(v.id);
+                    }}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </FadeContent>
       )}
@@ -489,7 +719,6 @@ export default function App() {
           if (Math.abs(dx) > 48) stepMentor(dx < 0 ? 1 : -1);
         }}
       >
-        {/* Mentor Title via React Bits ShinyText */}
         <div className="mentor-header">
           <ShinyText
             key={mentor.id}
@@ -499,12 +728,9 @@ export default function App() {
             speed={3.2}
             className="mentor-title"
           />
-          {statusPill && (
-            <span className={`live-badge ${orbState}`}>{statusPill}</span>
-          )}
+          {statusPill && <span className={`live-badge ${orbState}`}>{statusPill}</span>}
         </div>
 
-        {/* Left Slider — Center Highlight Orb — Right Slider */}
         <div className="carousel-row">
           <button
             type="button"
@@ -542,7 +768,6 @@ export default function App() {
           </button>
         </div>
 
-        {/* Slider Dots */}
         <div className="slider-dots" role="tablist" aria-label="Pilih mentor">
           {MENTORS.map((m, idx) => (
             <button
@@ -557,7 +782,6 @@ export default function App() {
           ))}
         </div>
 
-        {/* Single Primary Action Below Orb */}
         <div className="speak-dock">
           <button
             type="button"
@@ -565,13 +789,7 @@ export default function App() {
             onClick={toggleSpeak}
           >
             {isLiveActive ? <PhoneOff size={18} /> : <Mic size={18} />}
-            <span>
-              {isLiveActive
-                ? 'Selesai'
-                : isDictating
-                  ? 'Berhenti'
-                  : 'Bicara'}
-            </span>
+            <span>{isLiveActive ? 'Selesai' : isDictating ? 'Berhenti' : 'Bicara'}</span>
           </button>
 
           <button
@@ -587,7 +805,6 @@ export default function App() {
 
         {error && <p className="error-text">{error}</p>}
 
-        {/* Optional Minimal Single-Line Text Input */}
         {showTextComposer && (
           <FadeContent trigger="mount" duration={0.22} className="composer-wrap">
             <form onSubmit={handleTextSubmit} className="inline-composer">
@@ -595,11 +812,7 @@ export default function App() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={
-                  languageMode === 'id'
-                    ? mentor.sample.id
-                    : mentor.sample.en
-                }
+                placeholder={languageMode === 'id' ? mentor.sample.id : mentor.sample.en}
                 autoFocus
               />
               <button
@@ -614,7 +827,6 @@ export default function App() {
           </FadeContent>
         )}
 
-        {/* Live Captions (only while active) */}
         {(liveUserText || liveTutorText) && (
           <FadeContent trigger="mount" duration={0.25} className="caption-card">
             {liveUserText && <p className="cap-user">{liveUserText}</p>}
@@ -622,7 +834,6 @@ export default function App() {
           </FadeContent>
         )}
 
-        {/* Compact Grammar Result Card (only when a result exists) */}
         {result && (
           <FadeContent key={result.id} trigger="mount" duration={0.32} className="result-card">
             <div className="result-grid">
@@ -658,9 +869,7 @@ export default function App() {
               </div>
             </div>
 
-            {result.explanation && (
-              <p className="res-note">{result.explanation}</p>
-            )}
+            {result.explanation && <p className="res-note">{result.explanation}</p>}
 
             {result.reply && (
               <div className="res-reply">
@@ -681,16 +890,15 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Compact History */}
-      {history.length > 0 && (
+      {sessionTurns.length > 0 && (
         <section className="history-section">
           <div className="history-head">
-            <span>Histori ({history.length})</span>
+            <span>Histori Sesi Ini ({sessionTurns.length})</span>
             <button
               type="button"
               className="clear-btn"
               onClick={() => {
-                setHistory([]);
+                setSessionTurns([]);
                 setResult(null);
               }}
             >
@@ -699,7 +907,7 @@ export default function App() {
             </button>
           </div>
           <div className="history-grid">
-            {history.map((item) => (
+            {sessionTurns.map((item) => (
               <button
                 key={item.id}
                 type="button"
