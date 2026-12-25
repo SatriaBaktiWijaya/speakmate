@@ -18,6 +18,7 @@ export function SessionSetup({
   onOpenSummary,
   onClearHistory,
   onStartSession,
+  onGoHome,
   onLogout,
 }) {
   const touchStartX = useRef(null);
@@ -30,9 +31,14 @@ export function SessionSetup({
   return (
     <div className="app" style={{ '--mentor-accent': mentor.accent }}>
       <header className="topbar">
-        <span className="brand">SpeakMate</span>
+        <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
+          SpeakMate
+        </button>
 
         <div className="topbar-right">
+          <button type="button" className="ghost-nav-btn" onClick={onGoHome}>
+            Beranda
+          </button>
           <span className="user-pill">
             <span className="user-avatar">{user.name.charAt(0).toUpperCase()}</span>
             <span>{user.name}</span>

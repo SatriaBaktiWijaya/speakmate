@@ -489,8 +489,13 @@ export default function App() {
   if (view === 'landing') {
     return (
       <LandingPage
+        user={user}
         onStart={() => setView(user ? 'setup' : 'login')}
         onLogin={() => setView('login')}
+        onStartWithMentor={(idx) => {
+          setSelectedIdx(idx);
+          setView(user ? 'setup' : 'login');
+        }}
       />
     );
   }
@@ -520,6 +525,7 @@ export default function App() {
           saveUserHistory(user.id, []);
         }}
         onStartSession={handleStartSession}
+        onGoHome={() => setView('landing')}
         onLogout={handleLogout}
       />
     );
@@ -531,6 +537,7 @@ export default function App() {
         session={activeSummary}
         loading={summaryLoading}
         onBackToSetup={() => setView('setup')}
+        onGoHome={() => setView('landing')}
         onNewSession={handleStartSession}
       />
     );
@@ -544,6 +551,17 @@ export default function App() {
     <div className="app" style={{ '--mentor-accent': mentor.accent }}>
       <header className="topbar">
         <div className="session-left">
+          <button
+            type="button"
+            className="brand brand-btn"
+            onClick={() => {
+              stopLiveSession();
+              setView('landing');
+            }}
+            title="Kembali ke Beranda"
+          >
+            SpeakMate
+          </button>
           <span className="timer-badge">
             <Clock size={12} />
             <span>{formatDuration(sessionSeconds)}</span>

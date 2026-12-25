@@ -3,7 +3,7 @@ import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
 import { formatDuration } from '@/lib/storage';
 
-export function SessionSummary({ session, loading, onBackToSetup, onNewSession }) {
+export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNewSession }) {
   const report = session?.report;
 
   return (
@@ -13,7 +13,9 @@ export function SessionSummary({ session, loading, onBackToSetup, onNewSession }
           <ArrowLeft size={16} />
           <span>Menu Sesi</span>
         </button>
-        <span className="brand">SpeakMate</span>
+        <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
+          SpeakMate
+        </button>
       </header>
 
       <main className="summary-stage">
