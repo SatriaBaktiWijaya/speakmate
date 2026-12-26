@@ -6,9 +6,12 @@ import {
   Award,
   BookMarked,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   Flame,
+  Gauge,
+  MessageSquare,
   Search,
   Sparkles,
   Volume2,
@@ -186,6 +189,29 @@ export function ProgressDashboard({
           <span className="kpi-label"><BookMarked size={13} /> Bank Koreksi</span>
           <strong className="kpi-val"><CountUp to={metrics.corrections.length} duration={0.9} trigger="load" /></strong>
         </SpotlightCard>
+      </FadeContent>
+
+      {/* Fluency & Smart Roleplay Missions Strip */}
+      <FadeContent trigger="mount" delay={0.08} duration={0.35} className="dash-fluency-strip">
+        <div className="dash-fluency-item">
+          <CheckCircle2 size={14} className="fluency-icon ok" />
+          <span className="dash-fluency-label">Misi Tuntas</span>
+          <strong>
+            {metrics.missionsTotal > 0
+              ? `${metrics.missionsCompleted}/${metrics.missionsTotal}`
+              : '—'}
+          </strong>
+        </div>
+        <div className="dash-fluency-item">
+          <Gauge size={14} className="fluency-icon" />
+          <span className="dash-fluency-label">Rata-rata Pace</span>
+          <strong>{metrics.avgWpm ? `${metrics.avgWpm} WPM` : '—'}</strong>
+        </div>
+        <div className="dash-fluency-item">
+          <MessageSquare size={14} className="fluency-icon warn" />
+          <span className="dash-fluency-label">Filler / Sesi</span>
+          <strong>{metrics.totalSessions ? metrics.avgFillers : '—'}</strong>
+        </div>
       </FadeContent>
 
       {/* Score Trend + Category Breakdown */}

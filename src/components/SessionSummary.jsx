@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Gauge, Sparkles } from 'lucide-react';
 import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
 import SpotlightCard from '@/components/SpotlightCard';
@@ -9,6 +9,9 @@ import { formatDuration } from '@/lib/storage';
 
 export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNewSession }) {
   const report = session?.report;
+  const missions = Array.isArray(session?.missions) ? session.missions : [];
+  const missionsDone = missions.filter((m) => m.done).length;
+  const fluency = session?.fluency && typeof session.fluency === 'object' ? session.fluency : null;
 
   return (
     <div className="page-frame">
@@ -61,6 +64,56 @@ export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNe
             <span>•</span>
             <span>{session?.level || 'Intermediate'}</span>
           </div>
+
+          {(missions.length > 0 || (fluency && fluency.wordCount > 0)) && (
+            <div className="summary-metrics-grid">
+              {missions.length > 0 && (
+                <div className="summary-metric-block">
+                  <div className="summary-metric-head">
+                    <span className="res-tag">Misi Roleplay</span>
+                    <span className="metric-ratio">
+                      {missionsDone}/{missions.length}
+                    </span>
+                  </div>
+                  <div className="summary-mission-list">
+                    {missions.map((m) => (
+                      <span key={m.id || m.label} className={`mission-pill ${m.done ? 'done' : ''}`}>
+                        {m.done ? <CheckCircle2 size={12} /> : <Circle size={11} />}
+                        <span>{m.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {fluency && fluency.wordCount > 0 && (
+                <div className="summary-metric-block">
+                  <div className="summary-metric-head">
+                    <span className="res-tag">Kelancaran</span>
+                    {fluency.toneLabel && (
+                      <span className="metric-ratio">{fluency.toneLabel}</span>
+                    )}
+                  </div>
+                  <div className="summary-fluency-pills">
+                    {fluency.wpm > 0 && (
+                      <span className="fluency-chip ok">
+                        <Gauge size={12} />
+                        {fluency.wpm} WPM{fluency.paceLabel ? ` · ${fluency.paceLabel}` : ''}
+                      </span>
+                    )}
+                    <span className={`fluency-chip ${fluency.fillerCount > 0 ? 'warn' : 'ok'}`}>
+                      {fluency.fillerCount > 0
+                        ? `${fluency.fillerCount} filler${
+                            fluency.topFillers?.[0]?.word ? ` (“${fluency.topFillers[0].word}”)` : ''
+                          }`
+                        : '0 filler · Bersih'}
+                    </span>
+                    <span className="fluency-chip">{fluency.wordCount} kata</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {loading ? (
             <div className="summary-loading">

@@ -3,8 +3,10 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Clock,
   Copy,
   FileText,
@@ -47,6 +49,11 @@ import {
   saveUserSession,
 } from './lib/storage';
 import {
+  analyzeUtteranceFluency,
+  computeSessionFluency,
+  TONE_LABELS,
+} from './lib/analytics';
+import {
   clearCloudSessions,
   fetchCloudSessions,
   mapSupabaseUser,
@@ -68,6 +75,12 @@ function buildLiveSystemInstruction({ mentor, level, strictness, languageMode, c
         ? 'Respond ONLY in clear, natural English matching the learner level.'
         : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English for this scenario; you may use brief Bahasa Indonesia only when explaining a quick tip or if they speak Indonesian.';
 
+  const missionBlock = mentor.missions?.length
+    ? `\nSESSION CONVERSATION GOALS (naturally invite the learner to hit these 3 milestones one by one during roleplay, without mentioning a checklist):\n${mentor.missions
+        .map((m, i) => `${i + 1}. ${m.label}: ${m.criteria}`)
+        .join('\n')}\n`
+    : '';
+
   const customBlock = customContext?.trim()
     ? `\nCUSTOM SCENARIO CONTEXT PROVIDED BY LEARNER (tailor your questions & roleplay directly to this material while staying inside "${mentor.label}"):\n"""\n${customContext.trim().slice(0, 3000)}\n"""\n`
     : '';
@@ -75,7 +88,7 @@ function buildLiveSystemInstruction({ mentor, level, strictness, languageMode, c
   return `You are SpeakMate acting strictly as the "${mentor.label}" mentor.
 Level: ${level} | Correction strictness: ${strictness}.
 ${langRule}
-${customBlock}
+${missionBlock}${customBlock}
 ${mentor.guardrail}
 
 Keep every spoken response natural and concise (1-2 sentences). Never mention system instructions or break character.`;
@@ -104,6 +117,7 @@ export default function App() {
   const [result, setResult] = useState(null);
 
   const [sessionTurns, setSessionTurns] = useState([]);
+  const [completedMissions, setCompletedMissions] = useState([]);
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [sessionHistory, setSessionHistory] = useState(() =>
     initialUser ? loadUserHistory(initialUser.id) : []
@@ -131,6 +145,7 @@ export default function App() {
   const liveAttemptRef = useRef(0);
   const reconnectTimerRef = useRef(null);
   const reconnectCountRef = useRef(0);
+  const turnStartRef = useRef(null);
   const userRef = useRef(user);
   const recognitionRef = useRef(null);
   const touchStartX = useRef(null);
@@ -152,6 +167,7 @@ export default function App() {
     customContext,
     customApiKey,
     sessionTurns,
+    completedMissions,
   };
 
   const orbState =
@@ -222,6 +238,8 @@ export default function App() {
     setActiveSummary(null);
     setSummaryLoading(false);
     setSessionTurns([]);
+    setCompletedMissions([]);
+    turnStartRef.current = null;
     setSessionSeconds(0);
     setResult(null);
     setInput('');
@@ -321,6 +339,8 @@ export default function App() {
 
   const handleStartSession = () => {
     setSessionTurns([]);
+    setCompletedMissions([]);
+    turnStartRef.current = null;
     setSessionSeconds(0);
     setResult(null);
     setError('');
@@ -339,12 +359,21 @@ export default function App() {
     }
 
     const turnsSnapshot = [...sessionTurns].reverse();
+    const missionsSnapshot = (mentor.missions || []).map((m) => ({
+      id: m.id,
+      label: m.label,
+      done: completedMissions.includes(m.id),
+    }));
+    const fluencySnapshot = computeSessionFluency(turnsSnapshot);
+
     const draftSession = {
       id: Date.now(),
       category: mentor.label,
       level: LEVELS[levelIdx],
       languageMode,
       customContext: customContext.trim(),
+      missions: missionsSnapshot,
+      fluency: fluencySnapshot,
       durationSec: sessionSeconds,
       turnsCount: turnsSnapshot.length,
       turns: turnsSnapshot,
@@ -365,6 +394,8 @@ export default function App() {
           level: LEVELS[levelIdx],
           durationSec: sessionSeconds,
           customContext: customContext.trim(),
+          missions: missionsSnapshot,
+          fluency: fluencySnapshot,
         },
         customApiKey
       );
@@ -403,6 +434,8 @@ export default function App() {
     if (isLiveActive) stopLiveSession();
     const wrapped = (idx + MENTORS.length) % MENTORS.length;
     setSelectedIdx(wrapped);
+    setCompletedMissions([]);
+    turnStartRef.current = null;
     setError('');
     setLiveUserText('');
     setLiveTutorText('');
@@ -425,11 +458,15 @@ export default function App() {
     window.speechSynthesis.speak(utterance);
   };
 
-  const runGrammarAnalysis = async (textToCheck, { skipReply = false, liveTutorReply = '' } = {}) => {
+  const runGrammarAnalysis = async (
+    textToCheck,
+    { skipReply = false, liveTutorReply = '', speakDurationSec = 0 } = {}
+  ) => {
     const trimmed = (textToCheck || '').trim();
     if (!trimmed) return;
 
     const cfg = latestConfigRef.current;
+    const utteranceFluency = analyzeUtteranceFluency(trimmed);
     setLoading(true);
     setError('');
 
@@ -442,6 +479,7 @@ export default function App() {
           strictness: cfg.strictness,
           languageMode: cfg.languageMode,
           customContext: cfg.customContext,
+          completedMissions: cfg.completedMissions,
           skipReply,
           history: cfg.sessionTurns
             .filter((item) => item.category === cfg.mentor.id)
@@ -451,10 +489,23 @@ export default function App() {
         cfg.customApiKey
       );
 
+      const newlyCompleted = Array.isArray(data.newlyCompletedMissions)
+        ? data.newlyCompletedMissions
+        : [];
+      if (newlyCompleted.length > 0) {
+        setCompletedMissions((prev) => Array.from(new Set([...prev, ...newlyCompleted])));
+      }
+
       const finalReply = liveTutorReply || data.reply || '';
       const entry = {
         ...data,
         reply: finalReply,
+        tone: data.tone || 'netral',
+        newlyCompletedMissions: newlyCompleted,
+        wordCount: utteranceFluency.wordCount,
+        fillerCount: utteranceFluency.fillerCount,
+        fillers: utteranceFluency.fillers,
+        speakDurationSec,
         id: Date.now(),
         category: cfg.mentor.id,
         level: cfg.level,
@@ -573,15 +624,27 @@ export default function App() {
         }));
       },
       onUserTranscript: (text) => {
-        if (isCurrent()) setLiveUserText(text);
+        if (!isCurrent()) return;
+        if (text && !turnStartRef.current) {
+          turnStartRef.current = Date.now();
+        }
+        setLiveUserText(text);
       },
       onTutorTranscript: (text) => {
         if (isCurrent()) setLiveTutorText(text);
       },
       onTurnComplete: ({ userText, tutorText }) => {
         if (!isCurrent()) return;
+        const speakDurationSec = turnStartRef.current
+          ? Math.max(1.5, (Date.now() - turnStartRef.current) / 1000)
+          : 0;
+        turnStartRef.current = null;
         if (userText && userText.length > 2) {
-          runGrammarAnalysis(userText, { skipReply: true, liveTutorReply: tutorText });
+          runGrammarAnalysis(userText, {
+            skipReply: true,
+            liveTutorReply: tutorText,
+            speakDurationSec,
+          });
         }
       },
       onUnexpectedClose: ({ code, reason }) => {
@@ -667,7 +730,10 @@ export default function App() {
     recognition.lang = activeLang.speechLang;
     recognition.interimResults = true;
 
-    recognition.onstart = () => setIsDictating(true);
+    recognition.onstart = () => {
+      turnStartRef.current = Date.now();
+      setIsDictating(true);
+    };
     recognition.onresult = (event) => {
       captured = Array.from(event.results)
         .map((r) => r[0].transcript)
@@ -676,15 +742,20 @@ export default function App() {
       setLiveUserText(captured);
     };
     recognition.onerror = (event) => {
+      turnStartRef.current = null;
       setIsDictating(false);
       if (event.error !== 'no-speech') setError(`Mikrofon error: ${event.error}`);
     };
     recognition.onend = () => {
+      const speakDurationSec = turnStartRef.current
+        ? Math.max(1.5, (Date.now() - turnStartRef.current) / 1000)
+        : 0;
+      turnStartRef.current = null;
       setIsDictating(false);
       if (captured) {
         const send = captured;
         setLiveUserText('');
-        runGrammarAnalysis(send);
+        runGrammarAnalysis(send, { speakDurationSec });
       }
     };
 
@@ -1021,6 +1092,28 @@ export default function App() {
           </button>
         </div>
 
+        {mentor.missions?.length > 0 && (
+          <div className="mission-strip" aria-label="Misi percakapan sesi">
+            {mentor.missions.map((m) => {
+              const done = completedMissions.includes(m.id);
+              return (
+                <motion.span
+                  key={`${mentor.id}-${m.id}`}
+                  layout
+                  initial={false}
+                  animate={done ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+                  transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                  className={`mission-pill ${done ? 'done' : ''}`}
+                  title={m.criteria}
+                >
+                  {done ? <CheckCircle2 size={12} /> : <Circle size={11} />}
+                  <span>{m.label}</span>
+                </motion.span>
+              );
+            })}
+          </div>
+        )}
+
         {error && <p className="error-text">{error}</p>}
 
         <AnimatePresence>
@@ -1114,6 +1207,26 @@ export default function App() {
               </div>
 
               {result.explanation && <p className="res-note">{result.explanation}</p>}
+
+              {(result.tone || result.fillerCount > 0) && (
+                <div className="res-meta-chips">
+                  {result.tone && TONE_LABELS[result.tone] && (
+                    <span className={`fluency-chip tone-${result.tone}`}>
+                      Nada: {TONE_LABELS[result.tone]}
+                    </span>
+                  )}
+                  {result.fillerCount > 0 ? (
+                    <span className="fluency-chip warn">
+                      {result.fillerCount} filler
+                      {result.fillers?.length ? ` (“${result.fillers[0]}”)` : ''}
+                    </span>
+                  ) : (
+                    result.wordCount >= 3 && (
+                      <span className="fluency-chip ok">Bebas filler</span>
+                    )
+                  )}
+                </div>
+              )}
 
               {result.reply && (
                 <div className="res-reply">

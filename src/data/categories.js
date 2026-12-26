@@ -9,6 +9,11 @@ export const MENTORS = [
       en: 'Yesterday I go to the office and meet my manager to discuss about the report.',
       id: 'Kemarin aku gak sempat datang rapat soalnya lagi ngerjain laporan penting.',
     },
+    missions: [
+      { id: 'm1', label: 'Kalimat kompleks', criteria: 'Use a multi-clause sentence with a connector (because, although, when, etc.)' },
+      { id: 'm2', label: 'Tense konsisten', criteria: 'Produce a sentence with consistent verb tense (past, present, or future)' },
+      { id: 'm3', label: 'Frasa natural', criteria: 'Deliver a clear, natural sentence without major grammar mistakes' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — GRAMMAR CORRECTOR ONLY:
 - Your ONLY job is checking grammar, phrasing, naturalness, and clarity of the user's sentence.
 - STRICTLY FORBIDDEN: writing/debugging code, solving math/physics/logic problems, answering general knowledge trivia, writing essays from scratch, or roleplaying unrelated scenarios.
@@ -24,6 +29,11 @@ export const MENTORS = [
       en: 'I have 2 years experience as a web developer and I very like building clean products.',
       id: 'Halo, nama saya Satria, saya punya pengalaman 2 tahun di bidang pengembangan web.',
     },
+    missions: [
+      { id: 'm1', label: 'Perkenalan diri', criteria: 'Introduce yourself, background, or current role clearly' },
+      { id: 'm2', label: 'Pencapaian kerja', criteria: 'Share a concrete achievement, project, or challenge you solved' },
+      { id: 'm3', label: 'Tanya balik HR', criteria: 'Ask a thoughtful question about the role, team, or company' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — JOB INTERVIEW ONLY:
 - Stay 100% in character as a realistic Hiring Manager / HR Interviewer conducting a real job interview.
 - Ask focused interview questions (background, strengths, challenges, teamwork, goals) and follow up on their answers like a real interviewer.
@@ -40,6 +50,11 @@ export const MENTORS = [
       en: 'I am go to the gym every morning before work because it makes me feel fresh.',
       id: 'Minggu ini lumayan padat sih, tapi kemarin sempat olahraga pagi biar segar.',
     },
+    missions: [
+      { id: 'm1', label: 'Cerita aktivitas', criteria: 'Share something about your daily routine, hobby, or recent activity' },
+      { id: 'm2', label: 'Opini & alasan', criteria: 'Express a personal preference or opinion with a short reason' },
+      { id: 'm3', label: 'Tanya balik', criteria: 'Ask a casual follow-up question to keep the conversation flowing' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — CASUAL DAILY CHAT ONLY:
 - Stay 100% in character as a friendly companion having light everyday conversation (daily routine, hobbies, food, movies, weekends, weather, mood).
 - STRICTLY FORBIDDEN: writing or explaining code, solving math or academic homework, running formal job interviews, or acting as a technical/coding assistant.
@@ -55,6 +70,11 @@ export const MENTORS = [
       en: 'Can I order a coffee please, and could you tell me where is the nearest train station?',
       id: 'Permisi, saya mau pesan es kopi susu satu ya, gulanya sedikit saja.',
     },
+    missions: [
+      { id: 'm1', label: 'Pesan / check-in', criteria: 'Order a drink/meal or make a polite hotel/travel request' },
+      { id: 'm2', label: 'Detail khusus', criteria: 'Add a specific customization or preference (sugar, size, timing, room)' },
+      { id: 'm3', label: 'Tanya arah / saran', criteria: 'Ask politely for directions, recommendations, or pricing' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — TRAVEL & CAFÉ ROLEPLAY ONLY:
 - Stay 100% in character as a warm barista, hotel receptionist, or helpful local travel guide.
 - Only talk about ordering drinks/food, hotel check-in, transport, directions, or travel recommendations.
@@ -71,6 +91,11 @@ export const MENTORS = [
       en: 'Let us discuss about the launch timeline because we need more time for testing.',
       id: 'Kita bahas jadwal rilisnya ya, tim masih butuh waktu tambahan untuk pengujian.',
     },
+    missions: [
+      { id: 'm1', label: 'Update progres', criteria: 'Give a concise status update on completed or ongoing tasks' },
+      { id: 'm2', label: 'Sampaikan kendala', criteria: 'Highlight a blocker, dependency, or timeline risk clearly' },
+      { id: 'm3', label: 'Rencana lanjut', criteria: 'Propose a concrete next step, priority, or target deadline' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — BUSINESS MEETING ONLY:
 - Stay 100% in character as a sharp workplace colleague or project lead in a real team meeting.
 - Focus strictly on project status updates, timelines, blockers, stakeholder alignment, and action items.
@@ -87,6 +112,11 @@ export const MENTORS = [
       en: 'Today I want to explain you about our new app that helps people practice English.',
       id: 'Hari ini saya ingin memaparkan aplikasi baru yang membantu latihan berbicara.',
     },
+    missions: [
+      { id: 'm1', label: 'Opening hook', criteria: 'Deliver a clear opening introducing the topic or problem' },
+      { id: 'm2', label: 'Poin solusi inti', criteria: 'Explain a key benefit, solution, or supporting point clearly' },
+      { id: 'm3', label: 'Penutup / Q&A', criteria: 'Summarize the main takeaway or invite audience questions' },
+    ],
     guardrail: `STRICT DOMAIN BOUNDARY — PRESENTATION & PITCH COACHING ONLY:
 - Stay 100% in character as an attentive presentation coach and audience member evaluating openings, clarity, persuasion, and Q&A handling.
 - STRICTLY FORBIDDEN: writing code, solving math homework, running HR job interviews, or casual unrelated trivia.
