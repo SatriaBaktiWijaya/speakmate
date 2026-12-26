@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -144,7 +145,7 @@ export function ProgressDashboard({
           <span>Mulai Sesi</span>
         </button>
         <button type="button" className="brand brand-btn" onClick={onGoHome}>
-          <BrandMark size={25} />
+          <BrandMark size={20} />
         </button>
       </header>
 
@@ -261,10 +262,18 @@ export function ProgressDashboard({
             <button
               key={cat}
               type="button"
-              className={`voice-pill ${filterCat === cat ? 'active' : ''}`}
+              className={`voice-pill filter-pill ${filterCat === cat ? 'active' : ''}`}
               onClick={() => setFilterCat(cat)}
             >
-              {cat}
+              {filterCat === cat && (
+                <motion.span
+                  layoutId="bankFilterPill"
+                  className="seg-indicator"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="seg-label">{cat}</span>
             </button>
           ))}
         </div>

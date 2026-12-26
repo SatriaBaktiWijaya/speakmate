@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   ArrowRight,
   Check,
@@ -22,6 +23,7 @@ import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { LandingPage } from '@/components/LandingPage';
 import { LoginView } from '@/components/LoginView';
 import { SessionSetup } from '@/components/SessionSetup';
@@ -81,6 +83,7 @@ export default function App() {
   const [view, setView] = useState(initialUser ? 'setup' : 'landing'); // landing | login | setup | active | summary | dashboard
 
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [slideDir, setSlideDir] = useState(1);
   const [levelIdx, setLevelIdx] = useState(1);
   const [strictIdx, setStrictIdx] = useState(1);
   const [languageMode, setLanguageMode] = useState('bilingual');
@@ -341,7 +344,10 @@ export default function App() {
     setLiveTutorText('');
   };
 
-  const stepMentor = (delta) => selectMentor(selectedIdx + delta);
+  const stepMentor = (delta) => {
+    setSlideDir(delta >= 0 ? 1 : -1);
+    selectMentor(selectedIdx + delta);
+  };
 
   const speakText = (text, langOverride) => {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -531,92 +537,10 @@ export default function App() {
     } catch {}
   };
 
-  // --- VIEW ROUTING ---
-  if (view === 'landing') {
-    return (
-      <LandingPage
-        user={user}
-        onStart={() => setView(user ? 'setup' : 'login')}
-        onLogin={() => setView('login')}
-        onStartWithMentor={(idx) => {
-          setSelectedIdx(idx);
-          setView(user ? 'setup' : 'login');
-        }}
-      />
-    );
-  }
-
-  if (view === 'login') {
-    return <LoginView onBack={() => setView('landing')} onComplete={handleLoginComplete} />;
-  }
-
-  if (view === 'dashboard' && user) {
-    return (
-      <ProgressDashboard
-        user={user}
-        sessionHistory={sessionHistory}
-        onBack={() => setView('setup')}
-        onGoHome={() => setView('landing')}
-        onPracticeCategory={(catLabel) => {
-          const foundIdx = MENTORS.findIndex((m) => m.label === catLabel || m.id === catLabel);
-          if (foundIdx >= 0) setSelectedIdx(foundIdx);
-          setView('setup');
-        }}
-      />
-    );
-  }
-
-  if (view === 'setup' && user) {
-    return (
-      <SessionSetup
-        user={user}
-        selectedIdx={selectedIdx}
-        onSelectMentor={selectMentor}
-        languageMode={languageMode}
-        onSelectLanguage={setLanguageMode}
-        levelIdx={levelIdx}
-        onSelectLevel={setLevelIdx}
-        customContext={customContext}
-        onChangeCustomContext={setCustomContext}
-        sessionHistory={sessionHistory}
-        onOpenSummary={(saved) => {
-          setActiveSummary(saved);
-          setSummaryLoading(false);
-          setView('summary');
-        }}
-        onOpenDashboard={() => setView('dashboard')}
-        onClearHistory={async () => {
-          setSessionHistory([]);
-          if (user.isCloud) {
-            await clearCloudSessions(user.id);
-          } else {
-            saveUserHistory(user.id, []);
-          }
-        }}
-        onStartSession={handleStartSession}
-        onGoHome={() => setView('landing')}
-        onLogout={handleLogout}
-      />
-    );
-  }
-
-  if (view === 'summary') {
-    return (
-      <SessionSummary
-        session={activeSummary}
-        loading={summaryLoading}
-        onBackToSetup={() => setView('setup')}
-        onGoHome={() => setView('landing')}
-        onNewSession={handleStartSession}
-      />
-    );
-  }
-
-  // --- ACTIVE SESSION STUDIO ---
   const prevMentor = MENTORS[(selectedIdx - 1 + MENTORS.length) % MENTORS.length];
   const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
 
-  return (
+  const renderActiveStudio = () => (
     <div className="page-frame" style={{ '--mentor-accent': mentor.accent }}>
       <AmbientBackdrop color={mentor.accent} intensity={isLiveActive ? 0.85 : 0.62} opacity={isLiveActive ? 0.48 : 0.36} />
       <div className="app ui-layer">
@@ -631,7 +555,7 @@ export default function App() {
             }}
             title="Kembali ke Beranda"
           >
-            <BrandMark size={25} />
+            <BrandMark size={20} />
           </button>
           <span className="timer-badge">
             <Clock size={12} />
@@ -644,21 +568,16 @@ export default function App() {
         </div>
 
         <div className="topbar-right">
-          <div className="lang-switch" role="group" aria-label="Bahasa">
-            {LANGUAGE_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`lang-btn ${languageMode === m.id ? 'active' : ''}`}
-                onClick={() => {
-                  if (isLiveActive) stopLiveSession();
-                  setLanguageMode(m.id);
-                }}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            layoutId="activeLangPill"
+            ariaLabel="Bahasa"
+            value={languageMode}
+            onChange={(id) => {
+              if (isLiveActive) stopLiveSession();
+              setLanguageMode(id);
+            }}
+            options={LANGUAGE_MODES.map((m) => ({ value: m.id, label: m.label }))}
+          />
 
           <button
             type="button"
@@ -686,9 +605,16 @@ export default function App() {
         </div>
       </header>
 
-      {showKeyPanel && (
-        <FadeContent trigger="mount" duration={0.22}>
-          <div className="popover-bar">
+      <AnimatePresence>
+        {showKeyPanel && (
+          <motion.div
+            key="key-panel"
+            className="popover-bar"
+            initial={{ opacity: 0, y: -6, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          >
             <input
               type="password"
               value={customApiKey}
@@ -708,13 +634,18 @@ export default function App() {
             <button type="button" className="solid-btn" onClick={() => setShowKeyPanel(false)}>
               OK
             </button>
-          </div>
-        </FadeContent>
-      )}
+          </motion.div>
+        )}
 
-      {showSettings && (
-        <FadeContent trigger="mount" duration={0.22}>
-          <div className="settings-popover">
+        {showSettings && (
+          <motion.div
+            key="settings-panel"
+            className="settings-popover"
+            initial={{ opacity: 0, y: -6, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          >
             <div className="setting-item">
               <div className="setting-head">
                 <span>Level</span>
@@ -791,9 +722,9 @@ export default function App() {
                 ))}
               </div>
             </div>
-          </div>
-        </FadeContent>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* CENTER-STAGE ORB & LEFT/RIGHT MENTOR SLIDER */}
       <main
@@ -845,13 +776,24 @@ export default function App() {
             onClick={toggleSpeak}
             aria-label={isLiveActive ? 'Akhiri sesi suara' : `Mulai bicara dengan ${mentor.label}`}
           >
-            <MentorOrb
-              orbKey={mentor.orbKey}
-              size={256}
-              state={orbState}
-              volumes={isLiveActive ? liveVolumes : undefined}
-              ariaLabel={mentor.label}
-            />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mentor.orbKey}
+                className="orb-motion-wrap"
+                initial={{ opacity: 0, x: slideDir * 16, scale: 0.95 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -slideDir * 16, scale: 0.95 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <MentorOrb
+                  orbKey={mentor.orbKey}
+                  size={256}
+                  state={orbState}
+                  volumes={isLiveActive ? liveVolumes : undefined}
+                  ariaLabel={mentor.label}
+                />
+              </motion.div>
+            </AnimatePresence>
           </button>
 
           <button
@@ -902,89 +844,116 @@ export default function App() {
 
         {error && <p className="error-text">{error}</p>}
 
-        {showTextComposer && (
-          <FadeContent trigger="mount" duration={0.22} className="composer-wrap">
-            <form onSubmit={handleTextSubmit} className="inline-composer">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={languageMode === 'id' ? mentor.sample.id : mentor.sample.en}
-                autoFocus
-              />
-              <button
-                type="submit"
-                className="send-btn"
-                disabled={loading || !input.trim()}
-                aria-label="Kirim"
-              >
-                <ArrowRight size={16} />
-              </button>
-            </form>
-          </FadeContent>
-        )}
-
-        {(liveUserText || liveTutorText) && (
-          <FadeContent trigger="mount" duration={0.25} className="caption-card">
-            {liveUserText && <p className="cap-user">{liveUserText}</p>}
-            {liveTutorText && <p className="cap-tutor">{liveTutorText}</p>}
-          </FadeContent>
-        )}
-
-        {result && (
-          <FadeContent key={result.id} trigger="mount" duration={0.32} className="result-card">
-            <div className="result-grid">
-              <div className="res-col">
-                <span className="res-tag">Anda</span>
-                <p className="res-orig">{result.original}</p>
-              </div>
-              <div className="res-col corrected">
-                <div className="res-head">
-                  <span className="res-tag ok">Koreksi</span>
-                  <div className="res-icons">
-                    <button
-                      type="button"
-                      className="mini-icon"
-                      onClick={() =>
-                        speakText(result.corrected, languageMode === 'id' ? 'id-ID' : 'en-US')
-                      }
-                      aria-label="Dengarkan"
-                    >
-                      <Volume2 size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-icon"
-                      onClick={() => handleCopy(result.corrected)}
-                      aria-label="Salin"
-                    >
-                      {copied ? <Check size={13} /> : <Copy size={13} />}
-                    </button>
-                  </div>
-                </div>
-                <p className="res-fixed">{result.corrected}</p>
-              </div>
-            </div>
-
-            {result.explanation && <p className="res-note">{result.explanation}</p>}
-
-            {result.reply && (
-              <div className="res-reply">
-                <p>{result.reply}</p>
+        <AnimatePresence>
+          {showTextComposer && (
+            <motion.div
+              key="inline-composer"
+              className="composer-wrap"
+              initial={{ opacity: 0, y: -6, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.985 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+            >
+              <form onSubmit={handleTextSubmit} className="inline-composer">
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={languageMode === 'id' ? mentor.sample.id : mentor.sample.en}
+                  autoFocus
+                />
                 <button
-                  type="button"
-                  className="mini-icon"
-                  onClick={() =>
-                    speakText(result.reply, languageMode === 'id' ? 'id-ID' : 'en-US')
-                  }
-                  aria-label="Putar balasan"
+                  type="submit"
+                  className="send-btn"
+                  disabled={loading || !input.trim()}
+                  aria-label="Kirim"
                 >
-                  <Volume2 size={13} />
+                  <ArrowRight size={16} />
                 </button>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {(liveUserText || liveTutorText) && (
+            <motion.div
+              key="live-captions"
+              className="caption-card"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            >
+              {liveUserText && <p className="cap-user">{liveUserText}</p>}
+              {liveTutorText && <p className="cap-tutor">{liveTutorText}</p>}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence mode="wait">
+          {result && (
+            <motion.div
+              key={result.id}
+              className="result-card"
+              initial={{ opacity: 0, y: 8, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.985 }}
+              transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+            >
+              <div className="result-grid">
+                <div className="res-col">
+                  <span className="res-tag">Anda</span>
+                  <p className="res-orig">{result.original}</p>
+                </div>
+                <div className="res-col corrected">
+                  <div className="res-head">
+                    <span className="res-tag ok">Koreksi</span>
+                    <div className="res-icons">
+                      <button
+                        type="button"
+                        className="mini-icon"
+                        onClick={() =>
+                          speakText(result.corrected, languageMode === 'id' ? 'id-ID' : 'en-US')
+                        }
+                        aria-label="Dengarkan"
+                      >
+                        <Volume2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-icon"
+                        onClick={() => handleCopy(result.corrected)}
+                        aria-label="Salin"
+                      >
+                        {copied ? <Check size={13} /> : <Copy size={13} />}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="res-fixed">{result.corrected}</p>
+                </div>
               </div>
-            )}
-          </FadeContent>
-        )}
+
+              {result.explanation && <p className="res-note">{result.explanation}</p>}
+
+              {result.reply && (
+                <div className="res-reply">
+                  <p>{result.reply}</p>
+                  <button
+                    type="button"
+                    className="mini-icon"
+                    onClick={() =>
+                      speakText(result.reply, languageMode === 'id' ? 'id-ID' : 'en-US')
+                    }
+                    aria-label="Putar balasan"
+                  >
+                    <Volume2 size={13} />
+                  </button>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {sessionTurns.length > 0 && (
@@ -1021,5 +990,97 @@ export default function App() {
       <AppFooter compact />
       </div>
     </div>
+  );
+
+  // --- SMOOTH ANIMATED VIEW ROUTER ---
+  let content = null;
+  if (view === 'landing') {
+    content = (
+      <LandingPage
+        user={user}
+        onStart={() => setView(user ? 'setup' : 'login')}
+        onLogin={() => setView('login')}
+        onStartWithMentor={(idx) => {
+          setSelectedIdx(idx);
+          setView(user ? 'setup' : 'login');
+        }}
+      />
+    );
+  } else if (view === 'login') {
+    content = <LoginView onBack={() => setView('landing')} onComplete={handleLoginComplete} />;
+  } else if (view === 'dashboard' && user) {
+    content = (
+      <ProgressDashboard
+        user={user}
+        sessionHistory={sessionHistory}
+        onBack={() => setView('setup')}
+        onGoHome={() => setView('landing')}
+        onPracticeCategory={(catLabel) => {
+          const foundIdx = MENTORS.findIndex((m) => m.label === catLabel || m.id === catLabel);
+          if (foundIdx >= 0) setSelectedIdx(foundIdx);
+          setView('setup');
+        }}
+      />
+    );
+  } else if (view === 'setup' && user) {
+    content = (
+      <SessionSetup
+        user={user}
+        selectedIdx={selectedIdx}
+        onSelectMentor={selectMentor}
+        languageMode={languageMode}
+        onSelectLanguage={setLanguageMode}
+        levelIdx={levelIdx}
+        onSelectLevel={setLevelIdx}
+        customContext={customContext}
+        onChangeCustomContext={setCustomContext}
+        sessionHistory={sessionHistory}
+        onOpenSummary={(saved) => {
+          setActiveSummary(saved);
+          setSummaryLoading(false);
+          setView('summary');
+        }}
+        onOpenDashboard={() => setView('dashboard')}
+        onClearHistory={async () => {
+          setSessionHistory([]);
+          if (user.isCloud) {
+            await clearCloudSessions(user.id);
+          } else {
+            saveUserHistory(user.id, []);
+          }
+        }}
+        onStartSession={handleStartSession}
+        onGoHome={() => setView('landing')}
+        onLogout={handleLogout}
+      />
+    );
+  } else if (view === 'summary') {
+    content = (
+      <SessionSummary
+        session={activeSummary}
+        loading={summaryLoading}
+        onBackToSetup={() => setView('setup')}
+        onGoHome={() => setView('landing')}
+        onNewSession={handleStartSession}
+      />
+    );
+  } else {
+    content = renderActiveStudio();
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={view}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+        >
+          {content}
+        </motion.div>
+      </AnimatePresence>
+    </MotionConfig>
   );
 }

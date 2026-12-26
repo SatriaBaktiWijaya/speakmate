@@ -2695,53 +2695,210 @@ html {
   color: var(--muted);
 }
 
-/* SpeakMate Brand Lockup & Wordmark */
+/* SpeakMate Minimal Monochrome Brand Lockup */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 .brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  color: #ffffff;
   user-select: none;
 }
 
 .brand-svg {
   flex-shrink: 0;
   display: block;
-  filter: drop-shadow(0 2px 10px color-mix(in srgb, var(--mentor-accent, #7dd3fc) 22%, transparent));
+  transition: transform 220ms var(--ease-out);
 }
 
 .brand-wordmark {
-  display: inline-flex;
-  align-items: baseline;
-  font-size: 1.02rem;
+  font-size: 0.98rem;
+  font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1;
-}
-
-.wm-speak {
-  font-weight: 700;
   color: #ffffff;
-}
-
-.wm-mate {
-  font-weight: 500;
-  color: #a1a1aa;
-}
-
-.brand-beta-pill {
-  font-size: 0.58rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 2px 6px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--mentor-accent, #7dd3fc) 40%, transparent);
-  background: color-mix(in srgb, var(--mentor-accent, #7dd3fc) 12%, transparent);
-  color: var(--mentor-accent, #7dd3fc);
 }
 
 .auth-brand-icon {
   display: flex;
   justify-content: center;
-  margin-bottom: -4px;
+  color: #ffffff;
+  margin-bottom: -2px;
+}
+
+/* Sliding Segmented Controls & Filter Pills */
+.lang-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+.lang-btn.active {
+  background: transparent;
+  color: #050507;
+}
+
+.seg-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: #ffffff;
+  z-index: 0;
+}
+
+.seg-label {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-tab {
+  position: relative;
+  isolation: isolate;
+}
+
+.auth-tab.active {
+  background: transparent;
+}
+
+.auth-tab-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  z-index: 0;
+}
+
+.filter-pill {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.filter-pill.active {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Landing Mentor Active Bar & Preview Transition Wrapper */
+.mentor-row-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.mentor-row-indicator {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 99px;
+  background: var(--mentor-accent);
+}
+
+.preview-panel-inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+@media (max-width: 640px) {
+  .preview-panel-inner {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+.orb-motion-wrap {
+  display: grid;
+  place-items: center;
+}
+
+/* Universal Tactile Press & Micro-Animations */
+button {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.speak-btn svg,
+.solid-btn svg,
+.side-nav svg,
+.ghost-back svg,
+.bank-retry-btn svg,
+.footer-ext svg,
+.clear-btn svg {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .brand-lockup:hover .brand-svg {
+    transform: rotate(-16deg) scale(1.04);
+  }
+
+  .speak-btn:hover svg:last-child,
+  .solid-btn:hover svg:last-child,
+  .bank-retry-btn:hover svg:last-child {
+    transform: translateX(3px);
+  }
+
+  .side-nav.prev:hover svg,
+  .ghost-back:hover svg {
+    transform: translateX(-3px);
+  }
+
+  .side-nav.next:hover svg {
+    transform: translateX(3px);
+  }
+
+  .footer-ext:hover svg {
+    transform: translate(2px, -2px);
+  }
+
+  .clear-btn:hover svg {
+    transform: rotate(-45deg);
+  }
+
+  .history-card:hover,
+  .bank-item:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+  }
+
+  .mini-icon:hover,
+  .icon-btn:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.history-card,
+.bank-item {
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    background-color 180ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .brand-svg,
+  .history-card,
+  .bank-item,
+  .love-heart,
+  .st-flame-icon,
+  .st-spark-line {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* Session Setup (Mulai Sesi) & User Pill */

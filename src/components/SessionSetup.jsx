@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   BarChart3,
@@ -17,6 +18,7 @@ import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
 import { LANGUAGE_MODES, LEVELS, MENTORS } from '@/data/categories';
@@ -72,6 +74,7 @@ export function SessionSetup({
   onLogout,
 }) {
   const [showContext, setShowContext] = useState(Boolean(customContext));
+  const [slideDir, setSlideDir] = useState(1);
   const touchStartX = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -80,7 +83,10 @@ export function SessionSetup({
   const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
   const streak = useMemo(() => computeStreak(sessionHistory), [sessionHistory]);
 
-  const step = (delta) => onSelectMentor((selectedIdx + delta + MENTORS.length) % MENTORS.length);
+  const step = (delta) => {
+    setSlideDir(delta >= 0 ? 1 : -1);
+    onSelectMentor((selectedIdx + delta + MENTORS.length) % MENTORS.length);
+  };
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
@@ -101,7 +107,7 @@ export function SessionSetup({
       <div className="app ui-layer">
       <header className="topbar">
         <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
-          <BrandMark size={26} />
+          <BrandMark size={21} />
         </button>
 
         <div className="topbar-right">
@@ -170,7 +176,18 @@ export function SessionSetup({
           </button>
 
           <div className="orb-center setup-orb" onClick={onStartSession} role="button" tabIndex={0}>
-            <MentorOrb orbKey={mentor.orbKey} size={244} state="idle" ariaLabel={mentor.label} />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={mentor.orbKey}
+                className="orb-motion-wrap"
+                initial={{ opacity: 0, x: slideDir * 16, scale: 0.95 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -slideDir * 16, scale: 0.95 }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <MentorOrb orbKey={mentor.orbKey} size={244} state="idle" ariaLabel={mentor.label} />
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           <button
@@ -200,31 +217,21 @@ export function SessionSetup({
 
         {/* Simple Inline Session Setup Controls */}
         <div className="setup-controls">
-          <div className="lang-switch" role="group" aria-label="Bahasa">
-            {LANGUAGE_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`lang-btn ${languageMode === m.id ? 'active' : ''}`}
-                onClick={() => onSelectLanguage(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            layoutId="setupLangPill"
+            ariaLabel="Bahasa"
+            value={languageMode}
+            onChange={onSelectLanguage}
+            options={LANGUAGE_MODES.map((m) => ({ value: m.id, label: m.label }))}
+          />
 
-          <div className="lang-switch" role="group" aria-label="Level">
-            {LEVELS.map((lv, idx) => (
-              <button
-                key={lv}
-                type="button"
-                className={`lang-btn ${levelIdx === idx ? 'active' : ''}`}
-                onClick={() => onSelectLevel(idx)}
-              >
-                {lv}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            layoutId="setupLevelPill"
+            ariaLabel="Level"
+            value={levelIdx}
+            onChange={onSelectLevel}
+            options={LEVELS.map((lv, idx) => ({ value: idx, label: lv }))}
+          />
         </div>
 
         {/* Optional Custom Context Toggle (Job Description / Presentation / Agenda) */}
@@ -242,53 +249,61 @@ export function SessionSetup({
             </span>
           </button>
 
-          {showContext && (
-            <FadeContent trigger="mount" duration={0.22} className="context-box">
-              <div className="context-box-head">
-                <span>Skenario Kustom · {mentor.label}</span>
-                <div className="context-actions">
-                  <button
-                    type="button"
-                    className="mini-link-btn"
-                    onClick={() => onChangeCustomContext(CONTEXT_TEMPLATES[mentor.id] || '')}
-                  >
-                    Pakai Contoh
-                  </button>
-                  <button
-                    type="button"
-                    className="mini-link-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Upload size={12} />
-                    <span>File .txt</span>
-                  </button>
-                  {customContext && (
+          <AnimatePresence>
+            {showContext && (
+              <motion.div
+                className="context-box"
+                initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                transition={{ duration: 0.19, ease: [0.23, 1, 0.32, 1] }}
+              >
+                <div className="context-box-head">
+                  <span>Skenario Kustom · {mentor.label}</span>
+                  <div className="context-actions">
                     <button
                       type="button"
-                      className="mini-link-btn muted"
-                      onClick={() => onChangeCustomContext('')}
+                      className="mini-link-btn"
+                      onClick={() => onChangeCustomContext(CONTEXT_TEMPLATES[mentor.id] || '')}
                     >
-                      Hapus
+                      Pakai Contoh
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      className="mini-link-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <Upload size={12} />
+                      <span>File .txt</span>
+                    </button>
+                    {customContext && (
+                      <button
+                        type="button"
+                        className="mini-link-btn muted"
+                        onClick={() => onChangeCustomContext('')}
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".txt,.md,.text"
+                    onChange={handleFileUpload}
+                    hidden
+                  />
                 </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".txt,.md,.text"
-                  onChange={handleFileUpload}
-                  hidden
+                <textarea
+                  rows={3}
+                  maxLength={3000}
+                  value={customContext}
+                  onChange={(e) => onChangeCustomContext(e.target.value)}
+                  placeholder={CONTEXT_PLACEHOLDERS[mentor.id] || 'Tempel konteks latihan Anda…'}
                 />
-              </div>
-              <textarea
-                rows={3}
-                maxLength={3000}
-                value={customContext}
-                onChange={(e) => onChangeCustomContext(e.target.value)}
-                placeholder={CONTEXT_PLACEHOLDERS[mentor.id] || 'Tempel konteks latihan Anda…'}
-              />
-            </FadeContent>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <button type="button" className="speak-btn start-session-btn" onClick={onStartSession}>

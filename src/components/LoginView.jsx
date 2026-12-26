@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
@@ -127,7 +128,7 @@ export function LoginView({ onBack, onComplete }) {
             <ArrowLeft size={16} />
             <span>Beranda</span>
           </button>
-          <BrandMark size={24} />
+          <BrandMark size={20} />
         </header>
 
         <main className="auth-stage">
@@ -140,7 +141,7 @@ export function LoginView({ onBack, onComplete }) {
               spotlightSize={280}
             >
           <div className="auth-brand-icon">
-            <BrandMark size={44} iconOnly />
+            <BrandMark size={30} iconOnly />
           </div>
           <h2 className="auth-title">
             <ShinyText
@@ -170,28 +171,31 @@ export function LoginView({ onBack, onComplete }) {
           )}
 
           <div className="auth-tabs" role="tablist">
-            <button
-              type="button"
-              className={`auth-tab ${mode === 'login' ? 'active' : ''}`}
-              onClick={() => {
-                setMode('login');
-                setErr('');
-                setInfo('');
-              }}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              className={`auth-tab ${mode === 'signup' ? 'active' : ''}`}
-              onClick={() => {
-                setMode('signup');
-                setErr('');
-                setInfo('');
-              }}
-            >
-              Daftar
-            </button>
+            {[
+              { id: 'login', label: 'Masuk' },
+              { id: 'signup', label: 'Daftar' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`auth-tab ${mode === tab.id ? 'active' : ''}`}
+                onClick={() => {
+                  setMode(tab.id);
+                  setErr('');
+                  setInfo('');
+                }}
+              >
+                {mode === tab.id && (
+                  <motion.span
+                    layoutId="authTabPill"
+                    className="auth-tab-pill"
+                    transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="seg-label">{tab.label}</span>
+              </button>
+            ))}
           </div>
 
           <form onSubmit={handleSubmit} className="auth-form">

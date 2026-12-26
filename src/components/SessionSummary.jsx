@@ -21,7 +21,7 @@ export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNe
             <span>Menu Sesi</span>
           </button>
           <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
-            <BrandMark size={25} />
+            <BrandMark size={20} />
           </button>
         </header>
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Award,
@@ -72,7 +73,7 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
         <header className="landing-nav">
           <div className="landing-nav-inner">
             <a href="#top" className="brand brand-link" aria-label="SpeakMate">
-              <BrandMark size={28} showBadge />
+              <BrandMark size={22} />
             </a>
 
             <nav className="nav-links" aria-label="Navigasi utama">
@@ -283,6 +284,14 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
                     className={`mentor-row-btn ${active ? 'active' : ''}`}
                     onClick={() => setPreviewIdx(idx)}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="landingMentorActive"
+                        className="mentor-row-indicator"
+                        transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                        aria-hidden="true"
+                      />
+                    )}
                     <span className="chip-dot" style={{ background: m.accent }} />
                     <span className="mentor-row-name">{m.label}</span>
                     <span className="mentor-row-voice">{m.voiceName}</span>
@@ -298,30 +307,41 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
               borderGlow={0.6}
               spotlightSize={320}
             >
-              <div className="preview-orb-frame">
-                <MentorOrb
-                  orbKey={previewMentor.orbKey}
-                  size={208}
-                  state="idle"
-                  ariaLabel={previewMentor.label}
-                />
-              </div>
-
-              <div className="preview-info">
-                <span className="preview-badge" style={{ color: previewMentor.accent }}>
-                  {micro.tag}
-                </span>
-                <h3>{previewMentor.label}</h3>
-                <p className="preview-example">{micro.line}</p>
-                <button
-                  type="button"
-                  className="solid-btn preview-try-btn"
-                  onClick={() => onStartWithMentor(previewIdx)}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={previewMentor.id}
+                  className="preview-panel-inner"
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                 >
-                  <span>Coba Sekarang</span>
-                  <ArrowRight size={15} />
-                </button>
-              </div>
+                  <div className="preview-orb-frame">
+                    <MentorOrb
+                      orbKey={previewMentor.orbKey}
+                      size={208}
+                      state="idle"
+                      ariaLabel={previewMentor.label}
+                    />
+                  </div>
+
+                  <div className="preview-info">
+                    <span className="preview-badge" style={{ color: previewMentor.accent }}>
+                      {micro.tag}
+                    </span>
+                    <h3>{previewMentor.label}</h3>
+                    <p className="preview-example">{micro.line}</p>
+                    <button
+                      type="button"
+                      className="solid-btn preview-try-btn"
+                      onClick={() => onStartWithMentor(previewIdx)}
+                    >
+                      <span>Coba Sekarang</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
             </SpotlightCard>
           </FadeContent>
         </section>
