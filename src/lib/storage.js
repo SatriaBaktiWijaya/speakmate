@@ -37,6 +37,13 @@ export function saveUserHistory(userId, items) {
   } catch {}
 }
 
+export function clearUserHistory(userId) {
+  if (!userId) return;
+  try {
+    localStorage.removeItem(`${HISTORY_PREFIX}${userId}`);
+  } catch {}
+}
+
 export function formatDuration(seconds) {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;

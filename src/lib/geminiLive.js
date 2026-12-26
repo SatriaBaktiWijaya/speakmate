@@ -98,6 +98,8 @@ export class GeminiLiveClient {
     model = 'models/gemini-4-live',
     voiceName = 'Aoede',
     systemInstruction,
+    lockedSetup = null,
+    initialState = 'connecting',
   }) {
     // Guarantee no previous zombie client or AudioContext can overlap
     GeminiLiveClient.disconnectAll();
@@ -109,7 +111,7 @@ export class GeminiLiveClient {
     this.userTranscript = '';
     this.tutorTranscript = '';
 
-    this.callbacks.onStateChange?.('connecting');
+    this.callbacks.onStateChange?.(initialState);
 
     // Request mic first so browser permission prompt appears immediately
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -155,7 +157,9 @@ export class GeminiLiveClient {
 
       const timeout = setTimeout(() => {
         if (!this.closedIntentionally) {
-          reject(new Error('Koneksi ke Gemini Live API timeout.'));
+          const timeoutErr = new Error('Koneksi ke Gemini Live API timeout.');
+          timeoutErr.code = 1006;
+          reject(timeoutErr);
         }
         try {
           ws.close();
@@ -172,26 +176,23 @@ export class GeminiLiveClient {
           resolve();
           return;
         }
-        ws.send(
-          JSON.stringify({
-            setup: {
-              model,
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName },
-                  },
-                },
+        const setupPayload = lockedSetup || {
+          model,
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
               },
-              systemInstruction: {
-                parts: [{ text: systemInstruction }],
-              },
-              inputAudioTranscription: {},
-              outputAudioTranscription: {},
             },
-          })
-        );
+          },
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+        };
+        ws.send(JSON.stringify({ setup: setupPayload }));
       };
 
       ws.onmessage = async (event) => {
@@ -219,7 +220,9 @@ export class GeminiLiveClient {
       ws.onerror = () => {
         clearTimeout(timeout);
         if (!this.isReady && !this.closedIntentionally) {
-          reject(new Error('Gagal terhubung ke WebSocket Gemini Live API.'));
+          const wsErr = new Error('Gagal terhubung ke WebSocket Gemini Live API.');
+          wsErr.code = 1006;
+          reject(wsErr);
         }
       };
 
@@ -230,12 +233,26 @@ export class GeminiLiveClient {
           resolve();
           return;
         }
-        if (!this.isReady) {
-          reject(new Error(ev.reason || `Koneksi Live API ditutup (code ${ev.code}).`));
-        } else {
-          this.callbacks.onError?.(ev.reason || `Sesi Live berakhir (code ${ev.code}).`);
+        const wasReady = this.isReady;
+        if (!wasReady) {
+          this.cleanup();
+          const closeErr = new Error(ev.reason || `Koneksi Live API ditutup (code ${ev.code}).`);
+          closeErr.code = ev.code;
+          reject(closeErr);
+          return;
+        }
+        if (ev.code !== 1000 && typeof this.callbacks.onUnexpectedClose === 'function') {
+          this.cleanup({ emitIdle: false });
+          this.callbacks.onUnexpectedClose({
+            code: ev.code,
+            reason: ev.reason || '',
+          });
+          return;
         }
         this.cleanup();
+        if (ev.code !== 1000) {
+          this.callbacks.onError?.(ev.reason || `Sesi Live berakhir (code ${ev.code}).`);
+        }
       };
     });
   }
@@ -374,7 +391,7 @@ export class GeminiLiveClient {
     this.cleanup();
   }
 
-  cleanup() {
+  cleanup({ emitIdle = true } = {}) {
     ACTIVE_CLIENTS.delete(this);
     if (this.cleanedUp) return;
     this.cleanedUp = true;
@@ -424,6 +441,8 @@ export class GeminiLiveClient {
     }
 
     this.callbacks.onVolume?.({ input: 0, output: 0 });
-    this.callbacks.onStateChange?.('idle');
+    if (emitIdle) {
+      this.callbacks.onStateChange?.('idle');
+    }
   }
 }

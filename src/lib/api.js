@@ -44,35 +44,65 @@ export async function fetchApiStatus() {
   }
 }
 
-export async function requestLiveCredentials(customApiKey = '') {
-  // If Supabase Edge Functions are configured, always mint a short-lived ephemeral token
-  // so the master GEMINI_API_KEY never touches the browser.
+export async function requestLiveCredentials(sessionConfig = {}, customApiKey = '') {
+  const payload = {
+    category: typeof sessionConfig?.category === 'string' ? sessionConfig.category : 'Grammar Corrector',
+    level: typeof sessionConfig?.level === 'string' ? sessionConfig.level : 'Intermediate',
+    strictness: typeof sessionConfig?.strictness === 'string' ? sessionConfig.strictness : 'Balanced',
+    languageMode: typeof sessionConfig?.languageMode === 'string' ? sessionConfig.languageMode : 'bilingual',
+    voiceName: typeof sessionConfig?.voiceName === 'string' ? sessionConfig.voiceName : 'Aoede',
+    customContext:
+      typeof sessionConfig?.customContext === 'string'
+        ? sessionConfig.customContext.trim().slice(0, 3000)
+        : '',
+  };
+
+  // If Supabase Edge Functions are configured, always mint a short-lived server-locked
+  // ephemeral token so the master GEMINI_API_KEY never touches the browser.
   if (isSupabaseConfigured && SUPABASE_URL) {
     const headers = await buildHeaders(customApiKey);
     const res = await fetch(`${SUPABASE_URL}/functions/v1/speakmate-live-token`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal mendapatkan ephemeral token Gemini Live.');
+      const err = new Error(data.error || 'Gagal mendapatkan ephemeral token Gemini Live.');
+      err.status = res.status;
+      throw err;
     }
     return {
       token: data.token,
       apiVersion: data.apiVersion || 'v1beta',
       model: data.model || 'models/gemini-4-live',
+      locked: Boolean(data.locked),
+      lockedSetup: data.lockedSetup || null,
     };
   }
 
-  // Local Vite dev fallback
+  // Local Vite dev fallback: mint ephemeral token server-side (never exposes raw .env key)
   if (customApiKey?.trim()) {
-    return { apiKey: customApiKey.trim(), model: 'models/gemini-4-live' };
+    return { apiKey: customApiKey.trim(), model: 'models/gemini-4-live', locked: false };
   }
-  const res = await fetch('/api/live-session');
+  const res = await fetch('/api/live-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'API Key belum tersedia.');
-  return { apiKey: data.apiKey, model: data.model || 'models/gemini-4-live' };
+  if (!res.ok) {
+    const err = new Error(data.error || 'API Key belum tersedia.');
+    err.status = res.status;
+    throw err;
+  }
+  return {
+    token: data.token,
+    apiVersion: data.apiVersion || 'v1beta',
+    model: data.model || 'models/gemini-4-live',
+    locked: Boolean(data.locked),
+    lockedSetup: data.lockedSetup || null,
+  };
 }
 
 export async function callPracticeApi(payload, customApiKey = '') {

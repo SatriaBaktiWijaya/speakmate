@@ -10,7 +10,14 @@ const supabasePublishableKey =
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabasePublishableKey)
+  ? createClient(supabaseUrl, supabasePublishableKey, {
+      auth: {
+        flowType: 'pkce',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
   : null;
 
 export function mapSupabaseUser(authUser) {
@@ -62,7 +69,16 @@ export async function signUpWithEmail(email, password, name) {
 
 export async function signOutSupabase() {
   if (!supabase) return;
-  await supabase.auth.signOut();
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      await supabase.auth.signOut({ scope: 'local' });
+    }
+  } catch {
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {}
+  }
 }
 
 export async function upsertUserProfile(user) {

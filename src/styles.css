@@ -2014,6 +2014,28 @@ html {
   border-color: var(--border-strong);
 }
 
+.context-box-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.context-notice.error {
+  color: var(--danger);
+}
+
+.context-notice.info {
+  color: #7dd3fc;
+}
+
+.context-char-count {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Progress Dashboard & Personal Correction Bank */
 .dash-shell {
   gap: 20px;

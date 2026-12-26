@@ -39,6 +39,7 @@ import {
   requestLiveCredentials,
 } from './lib/api';
 import {
+  clearUserHistory,
   formatDuration,
   loadUserHistory,
   loadUserSession,
@@ -54,6 +55,10 @@ import {
   supabase,
   upsertUserProfile,
 } from './lib/supabase';
+
+const MAX_LIVE_RECONNECTS = 3;
+const BASE_RECONNECT_DELAY_MS = 1000;
+const NON_RETRYABLE_WS_CODES = new Set([1000, 1008, 4001, 4003, 4401, 4403]);
 
 function buildLiveSystemInstruction({ mentor, level, strictness, languageMode, customContext }) {
   const langRule =
@@ -111,6 +116,7 @@ export default function App() {
 
   // Gemini 4 Live WebSocket state
   const [liveState, setLiveState] = useState('idle');
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [liveUserText, setLiveUserText] = useState('');
   const [liveTutorText, setLiveTutorText] = useState('');
   const [liveVolumes, setLiveVolumes] = useState({ input: 0, output: 0 });
@@ -123,10 +129,14 @@ export default function App() {
 
   const liveClientRef = useRef(null);
   const liveAttemptRef = useRef(0);
+  const reconnectTimerRef = useRef(null);
+  const reconnectCountRef = useRef(0);
+  const userRef = useRef(user);
   const recognitionRef = useRef(null);
   const touchStartX = useRef(null);
   const latestConfigRef = useRef({});
 
+  userRef.current = user;
   const mentor = MENTORS[selectedIdx];
   const resolvedVoice = voiceOverride === 'auto' ? mentor.voiceName : voiceOverride;
   const activeLang = LANGUAGE_MODES.find((l) => l.id === languageMode) || LANGUAGE_MODES[0];
@@ -138,13 +148,14 @@ export default function App() {
     level: LEVELS[levelIdx],
     strictness: STRICTNESS[strictIdx],
     languageMode,
+    voiceName: resolvedVoice,
     customContext,
     customApiKey,
     sessionTurns,
   };
 
   const orbState =
-    liveState === 'connecting' || loading
+    liveState === 'connecting' || liveState === 'reconnecting' || loading
       ? 'thinking'
       : liveState === 'speaking' ||
           isTtsSpeaking ||
@@ -154,19 +165,74 @@ export default function App() {
         : 'idle';
 
   const statusPill =
-    liveState === 'connecting'
-      ? 'Menghubungkan…'
-      : liveState === 'speaking'
-        ? 'Berbicara'
-        : liveState === 'listening'
-          ? 'Live • Mendengarkan'
-          : loading
-            ? 'Memeriksa…'
-            : isDictating
-              ? 'Mendengarkan…'
-              : isTtsSpeaking
-                ? 'Berbicara'
-                : null;
+    liveState === 'reconnecting'
+      ? `Menyambung ulang (${reconnectAttempt}/${MAX_LIVE_RECONNECTS})…`
+      : liveState === 'connecting'
+        ? 'Menghubungkan…'
+        : liveState === 'speaking'
+          ? 'Berbicara'
+          : liveState === 'listening'
+            ? 'Live • Mendengarkan'
+            : loading
+              ? 'Memeriksa…'
+              : isDictating
+                ? 'Mendengarkan…'
+                : isTtsSpeaking
+                  ? 'Berbicara'
+                  : null;
+
+  const clearReconnectTimer = () => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  };
+
+  const stopLiveSession = () => {
+    liveAttemptRef.current += 1;
+    clearReconnectTimer();
+    reconnectCountRef.current = 0;
+    setReconnectAttempt(0);
+    GeminiLiveClient.disconnectAll();
+    liveClientRef.current = null;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setLiveState('idle');
+    setLiveVolumes({ input: 0, output: 0 });
+  };
+
+  const resetSessionState = () => {
+    stopLiveSession();
+    try {
+      recognitionRef.current?.stop();
+    } catch {}
+    recognitionRef.current = null;
+    setIsDictating(false);
+    setIsTtsSpeaking(false);
+    const currentUser = userRef.current;
+    if (currentUser?.isGuest) {
+      clearUserHistory(currentUser.id);
+    }
+    saveUserSession(null);
+    setUser(null);
+    setCustomApiKey('');
+    setCustomContext('');
+    setSessionHistory([]);
+    setActiveSummary(null);
+    setSummaryLoading(false);
+    setSessionTurns([]);
+    setSessionSeconds(0);
+    setResult(null);
+    setInput('');
+    setLiveUserText('');
+    setLiveTutorText('');
+    setError('');
+    setShowKeyPanel(false);
+    setShowSettings(false);
+    setShowTextComposer(false);
+    setView('landing');
+  };
 
   useEffect(() => {
     fetchApiStatus().then(({ hasServerApiKey }) => {
@@ -187,14 +253,20 @@ export default function App() {
       };
 
       supabase.auth.getUser().then(({ data }) => {
-        if (data?.user) syncAuthUser(data.user);
+        if (data?.user) {
+          syncAuthUser(data.user);
+        } else if (userRef.current?.isCloud) {
+          resetSessionState();
+        }
       });
 
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_IN' && session?.user) {
           syncAuthUser(session.user);
         } else if (event === 'SIGNED_OUT') {
-          setUser((prev) => (prev?.isCloud ? null : prev));
+          if (userRef.current?.isCloud) {
+            resetSessionState();
+          }
         }
       });
       authSub = data?.subscription;
@@ -203,6 +275,7 @@ export default function App() {
     return () => {
       authSub?.unsubscribe();
       liveAttemptRef.current += 1;
+      clearReconnectTimer();
       GeminiLiveClient.disconnectAll();
     };
   }, []);
@@ -225,17 +298,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const stopLiveSession = () => {
-    liveAttemptRef.current += 1;
-    GeminiLiveClient.disconnectAll();
-    liveClientRef.current = null;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    setLiveState('idle');
-    setLiveVolumes({ input: 0, output: 0 });
-  };
-
   const handleLoginComplete = async (loggedUser) => {
     setUser(loggedUser);
     saveUserSession(loggedUser);
@@ -250,14 +312,11 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    stopLiveSession();
-    if (user?.isCloud) {
+    const wasCloud = Boolean(userRef.current?.isCloud);
+    resetSessionState();
+    if (wasCloud) {
       await signOutSupabase();
     }
-    setUser(null);
-    saveUserSession(null);
-    setSessionHistory([]);
-    setView('landing');
   };
 
   const handleStartSession = () => {
@@ -414,8 +473,43 @@ export default function App() {
     }
   };
 
-  const startLiveSession = async () => {
+  const scheduleLiveReconnect = (attemptId, reasonMsg) => {
+    if (liveAttemptRef.current !== attemptId) return;
+    const nextAttempt = reconnectCountRef.current + 1;
+    if (nextAttempt > MAX_LIVE_RECONNECTS) {
+      clearReconnectTimer();
+      reconnectCountRef.current = 0;
+      setReconnectAttempt(0);
+      setLiveState('idle');
+      setError(
+        reasonMsg ||
+          'Koneksi Live terputus setelah 3 percobaan ulang. Klik Bicara untuk menyambung kembali.'
+      );
+      return;
+    }
+
+    reconnectCountRef.current = nextAttempt;
+    setReconnectAttempt(nextAttempt);
+    setLiveState('reconnecting');
+    setError('');
+
+    const delayMs = BASE_RECONNECT_DELAY_MS * Math.pow(2, nextAttempt - 1); // 1s -> 2s -> 4s
+    clearReconnectTimer();
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (liveAttemptRef.current !== attemptId) return;
+      startLiveSession({ isReconnect: true });
+    }, delayMs);
+  };
+
+  const startLiveSession = async ({ isReconnect = false } = {}) => {
     const attemptId = ++liveAttemptRef.current;
+    clearReconnectTimer();
+    if (!isReconnect) {
+      reconnectCountRef.current = 0;
+      setReconnectAttempt(0);
+    }
+
     GeminiLiveClient.disconnectAll();
     liveClientRef.current = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -423,20 +517,40 @@ export default function App() {
     }
 
     setError('');
-    setLiveUserText('');
-    setLiveTutorText('');
+    if (!isReconnect) {
+      setLiveUserText('');
+      setLiveTutorText('');
+    }
 
-    if (!isConnected) {
+    const cfg = latestConfigRef.current;
+    const hasKey = hasServerKey || Boolean(cfg.customApiKey?.trim());
+    if (!hasKey) {
       toggleHandsFreeDictation();
       return;
     }
 
+    const sessionConfig = {
+      category: cfg.mentor.id,
+      level: cfg.level,
+      strictness: cfg.strictness,
+      languageMode: cfg.languageMode,
+      voiceName: cfg.voiceName,
+      customContext: cfg.customContext,
+    };
+
     let creds;
     try {
-      setLiveState('connecting');
-      creds = await requestLiveCredentials(customApiKey);
+      setLiveState(isReconnect ? 'reconnecting' : 'connecting');
+      creds = await requestLiveCredentials(sessionConfig, cfg.customApiKey);
     } catch (err) {
       if (liveAttemptRef.current !== attemptId) return;
+      const nonRetryableHttp = err?.status === 401 || err?.status === 403 || err?.status === 404;
+      if (isReconnect && !nonRetryableHttp) {
+        scheduleLiveReconnect(attemptId, err.message);
+        return;
+      }
+      reconnectCountRef.current = 0;
+      setReconnectAttempt(0);
       setLiveState('idle');
       setError(err.message || 'Gagal meminta token Gemini Live.');
       return;
@@ -470,6 +584,17 @@ export default function App() {
           runGrammarAnalysis(userText, { skipReply: true, liveTutorReply: tutorText });
         }
       },
+      onUnexpectedClose: ({ code, reason }) => {
+        if (!isCurrent()) return;
+        if (NON_RETRYABLE_WS_CODES.has(code)) {
+          reconnectCountRef.current = 0;
+          setReconnectAttempt(0);
+          setLiveState('idle');
+          setError(reason || `Sesi Live berakhir (code ${code}).`);
+          return;
+        }
+        scheduleLiveReconnect(attemptId, reason);
+      },
       onError: (msg) => {
         if (isCurrent()) setError(msg);
       },
@@ -480,20 +605,33 @@ export default function App() {
     try {
       await client.connect({
         ...creds,
-        voiceName: resolvedVoice,
+        voiceName: cfg.voiceName,
+        initialState: isReconnect ? 'reconnecting' : 'connecting',
         systemInstruction: buildLiveSystemInstruction({
-          mentor,
-          level: LEVELS[levelIdx],
-          strictness: STRICTNESS[strictIdx],
-          languageMode,
-          customContext,
+          mentor: cfg.mentor,
+          level: cfg.level,
+          strictness: cfg.strictness,
+          languageMode: cfg.languageMode,
+          customContext: cfg.customContext,
         }),
       });
       if (!isCurrent()) {
         client.disconnect();
+        return;
       }
+      // Connected cleanly: reset backoff counters
+      reconnectCountRef.current = 0;
+      setReconnectAttempt(0);
     } catch (err) {
       if (!isCurrent()) return;
+      const isPermissionErr =
+        err?.name === 'NotAllowedError' ||
+        err?.name === 'NotFoundError' ||
+        err?.name === 'NotReadableError';
+      if (isReconnect && !isPermissionErr && !NON_RETRYABLE_WS_CODES.has(err?.code)) {
+        scheduleLiveReconnect(attemptId, err.message);
+        return;
+      }
       setError(err.message || 'Gagal menghubungkan Gemini 4 Live.');
       stopLiveSession();
     }
@@ -862,7 +1000,7 @@ export default function App() {
           >
             {isLiveActive ? <PhoneOff size={18} /> : <Mic size={18} />}
             <span>
-              {liveState === 'connecting'
+              {liveState === 'connecting' || liveState === 'reconnecting'
                 ? 'Batal'
                 : isLiveActive
                   ? 'Selesai'
@@ -1094,7 +1232,7 @@ export default function App() {
         onLogout={handleLogout}
       />
     );
-  } else if (view === 'summary') {
+  } else if (view === 'summary' && user) {
     content = (
       <SessionSummary
         session={activeSummary}
@@ -1104,8 +1242,20 @@ export default function App() {
         onNewSession={handleStartSession}
       />
     );
-  } else {
+  } else if (view === 'active' && user) {
     content = renderActiveStudio();
+  } else {
+    content = (
+      <LandingPage
+        user={user}
+        onStart={() => setView(user ? 'setup' : 'login')}
+        onLogin={() => setView('login')}
+        onStartWithMentor={(idx) => {
+          setSelectedIdx(idx);
+          setView(user ? 'setup' : 'login');
+        }}
+      />
+    );
   }
 
   return (

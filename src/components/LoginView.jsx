@@ -75,12 +75,7 @@ export function LoginView({ onBack, onComplete }) {
     }
 
     if (!isSupabaseConfigured) {
-      onComplete({
-        id: cleanEmail,
-        name: name.trim() || cleanEmail.split('@')[0],
-        email: cleanEmail,
-        isCloud: false,
-      });
+      setErr('Autentikasi akun memerlukan konfigurasi Supabase. Gunakan mode Tamu untuk mencoba.');
       return;
     }
 
@@ -109,8 +104,12 @@ export function LoginView({ onBack, onComplete }) {
   };
 
   const handleGuest = () => {
+    const randomPart =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     onComplete({
-      id: 'guest',
+      id: `guest_${randomPart}`,
       name: 'Tamu',
       email: 'guest@speakmate',
       isGuest: true,
@@ -151,7 +150,7 @@ export function LoginView({ onBack, onComplete }) {
             />
           </h2>
 
-          {isSupabaseConfigured && (
+          {isSupabaseConfigured ? (
             <>
               <button
                 type="button"
@@ -166,73 +165,77 @@ export function LoginView({ onBack, onComplete }) {
               <div className="auth-divider">
                 <span>atau email</span>
               </div>
-            </>
-          )}
 
-          <div className="auth-tabs" role="tablist">
-            {[
-              { id: 'login', label: 'Masuk' },
-              { id: 'signup', label: 'Daftar' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`auth-tab ${mode === tab.id ? 'active' : ''}`}
-                onClick={() => {
-                  setMode(tab.id);
-                  setErr('');
-                  setInfo('');
-                }}
-              >
-                {mode === tab.id && (
-                  <motion.span
-                    layoutId="authTabPill"
-                    className="auth-tab-pill"
-                    transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-                    aria-hidden="true"
+              <div className="auth-tabs" role="tablist">
+                {[
+                  { id: 'login', label: 'Masuk' },
+                  { id: 'signup', label: 'Daftar' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`auth-tab ${mode === tab.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setMode(tab.id);
+                      setErr('');
+                      setInfo('');
+                    }}
+                  >
+                    {mode === tab.id && (
+                      <motion.span
+                        layoutId="authTabPill"
+                        className="auth-tab-pill"
+                        transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="seg-label">{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <form onSubmit={handleSubmit} className="auth-form">
+                {mode === 'signup' && (
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nama lengkap"
+                    autoComplete="name"
                   />
                 )}
-                <span className="seg-label">{tab.label}</span>
-              </button>
-            ))}
-          </div>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  autoComplete="email"
+                  required
+                />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password (min. 6 karakter)"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  minLength={6}
+                  required
+                />
 
-          <form onSubmit={handleSubmit} className="auth-form">
-            {mode === 'signup' && (
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nama lengkap"
-                autoComplete="name"
-              />
-            )}
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email"
-              autoComplete="email"
-              required
-            />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password (min. 6 karakter)"
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              minLength={6}
-              required
-            />
+                {err && <p className="error-text">{err}</p>}
+                {info && <p className="info-text">{info}</p>}
 
-            {err && <p className="error-text">{err}</p>}
-            {info && <p className="info-text">{info}</p>}
-
-            <button type="submit" className="speak-btn auth-submit" disabled={busy}>
-              <span>{busy ? 'Memproses…' : mode === 'login' ? 'Masuk' : 'Daftar'}</span>
-              {!busy && <ArrowRight size={16} />}
-            </button>
-          </form>
+                <button type="submit" className="speak-btn auth-submit" disabled={busy}>
+                  <span>{busy ? 'Memproses…' : mode === 'login' ? 'Masuk' : 'Daftar'}</span>
+                  {!busy && <ArrowRight size={16} />}
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="info-text">
+              Autentikasi akun belum aktif di lingkungan ini. Lanjutkan dengan sesi Tamu sementara.
+            </p>
+          )}
 
             <button type="button" className="guest-link" onClick={handleGuest} disabled={busy}>
               Lanjut sebagai Tamu (tanpa sinkronisasi cloud)

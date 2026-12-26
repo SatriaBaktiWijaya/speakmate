@@ -24,6 +24,17 @@ import { LANGUAGE_MODES, LEVELS, MENTORS } from '@/data/categories';
 import { formatDuration } from '@/lib/storage';
 import { computeStreak } from '@/lib/analytics';
 
+const MAX_CONTEXT_CHARS = 3000;
+const MAX_CONTEXT_FILE_BYTES = 100 * 1024; // 100 KB max upload size
+const MAX_CONTEXT_READ_BYTES = 12 * 1024; // Bounded slice read before char truncation
+const ALLOWED_CONTEXT_EXT = /\.(txt|md|text)$/i;
+
+function sanitizeCustomContext(raw) {
+  return String(raw || '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .slice(0, MAX_CONTEXT_CHARS);
+}
+
 const CONTEXT_PLACEHOLDERS = {
   'Job Interview':
     'Tempel deskripsi lowongan kerja (JD) atau posisi yang dilamar…\nContoh: Frontend Engineer (React, TypeScript, REST API) — fokus pengalaman problem solving & kerja tim.',
@@ -73,6 +84,7 @@ export function SessionSetup({
   onLogout,
 }) {
   const [showContext, setShowContext] = useState(Boolean(customContext));
+  const [contextNotice, setContextNotice] = useState(null); // { type: 'error' | 'info', text: string } | null
   const [slideDir, setSlideDir] = useState(1);
   const touchStartX = useRef(null);
   const fileInputRef = useRef(null);
@@ -89,15 +101,81 @@ export function SessionSetup({
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = String(reader.result || '').slice(0, 3000);
-      onChangeCustomContext(content);
-      setShowContext(true);
-    };
-    reader.readAsText(file);
     e.target.value = '';
+    if (!file) return;
+
+    setContextNotice(null);
+
+    const hasValidExt = ALLOWED_CONTEXT_EXT.test(file.name || '');
+    const hasValidMime =
+      !file.type ||
+      file.type.startsWith('text/') ||
+      file.type === 'application/x-markdown';
+
+    if (!hasValidExt || !hasValidMime) {
+      setShowContext(true);
+      setContextNotice({
+        type: 'error',
+        text: 'Format file tidak didukung. Unggah file teks .txt atau .md saja.',
+      });
+      return;
+    }
+
+    if (file.size === 0) {
+      setShowContext(true);
+      setContextNotice({
+        type: 'error',
+        text: 'File kosong. Pilih file yang berisi teks konteks latihan.',
+      });
+      return;
+    }
+
+    if (file.size > MAX_CONTEXT_FILE_BYTES) {
+      setShowContext(true);
+      setContextNotice({
+        type: 'error',
+        text: 'Ukuran file melebihi batas 100 KB. Ringkas dokumen terlebih dahulu.',
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setShowContext(true);
+      setContextNotice({
+        type: 'error',
+        text: 'Gagal membaca file. Pastikan file dapat diakses dan coba lagi.',
+      });
+    };
+    reader.onload = () => {
+      const raw = String(reader.result || '');
+      if (raw.includes('\u0000')) {
+        setShowContext(true);
+        setContextNotice({
+          type: 'error',
+          text: 'File terlihat bukan teks murni. Gunakan file .txt atau .md.',
+        });
+        return;
+      }
+      const cleaned = sanitizeCustomContext(raw).trim();
+      if (!cleaned) {
+        setShowContext(true);
+        setContextNotice({
+          type: 'error',
+          text: 'File tidak mengandung teks yang bisa dibaca.',
+        });
+        return;
+      }
+      onChangeCustomContext(cleaned);
+      setShowContext(true);
+      if (raw.length > MAX_CONTEXT_CHARS || file.size > MAX_CONTEXT_READ_BYTES) {
+        setContextNotice({
+          type: 'info',
+          text: `Teks dipangkas otomatis ke batas ${MAX_CONTEXT_CHARS.toLocaleString('id-ID')} karakter.`,
+        });
+      }
+    };
+    reader.readAsText(file.slice(0, MAX_CONTEXT_READ_BYTES), 'utf-8');
   };
 
   return (
@@ -263,7 +341,10 @@ export function SessionSetup({
                     <button
                       type="button"
                       className="mini-link-btn"
-                      onClick={() => onChangeCustomContext(CONTEXT_TEMPLATES[mentor.id] || '')}
+                      onClick={() => {
+                        setContextNotice(null);
+                        onChangeCustomContext(CONTEXT_TEMPLATES[mentor.id] || '');
+                      }}
                     >
                       Pakai Contoh
                     </button>
@@ -279,7 +360,10 @@ export function SessionSetup({
                       <button
                         type="button"
                         className="mini-link-btn muted"
-                        onClick={() => onChangeCustomContext('')}
+                        onClick={() => {
+                          setContextNotice(null);
+                          onChangeCustomContext('');
+                        }}
                       >
                         Hapus
                       </button>
@@ -295,11 +379,22 @@ export function SessionSetup({
                 </div>
                 <textarea
                   rows={3}
-                  maxLength={3000}
+                  maxLength={MAX_CONTEXT_CHARS}
                   value={customContext}
-                  onChange={(e) => onChangeCustomContext(e.target.value)}
+                  onChange={(e) => {
+                    setContextNotice(null);
+                    onChangeCustomContext(sanitizeCustomContext(e.target.value));
+                  }}
                   placeholder={CONTEXT_PLACEHOLDERS[mentor.id] || 'Tempel konteks latihan Anda…'}
                 />
+                <div className="context-box-foot">
+                  <span className={`context-notice ${contextNotice?.type || ''}`}>
+                    {contextNotice?.text || 'Maks. 3.000 karakter · file .txt / .md (≤ 100 KB)'}
+                  </span>
+                  <span className="context-char-count">
+                    {customContext.length.toLocaleString('id-ID')} / {MAX_CONTEXT_CHARS.toLocaleString('id-ID')}
+                  </span>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
