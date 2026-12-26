@@ -4,7 +4,6 @@ import ShinyText from '@/components/ShinyText';
 import SpotlightCard from '@/components/SpotlightCard';
 import CountUp from '@/components/CountUp';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
-import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
 import { formatDuration } from '@/lib/storage';
 
@@ -126,7 +125,6 @@ export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNe
             </SpotlightCard>
           </FadeContent>
         </main>
-        <AppFooter compact />
       </div>
     </div>
   );

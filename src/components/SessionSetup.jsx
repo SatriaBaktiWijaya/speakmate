@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
-import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import ShinyText from '@/components/ShinyText';
@@ -348,7 +347,6 @@ export function SessionSetup({
           </div>
         </FadeContent>
       )}
-      <AppFooter compact />
       </div>
     </div>
   );

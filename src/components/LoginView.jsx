@@ -5,7 +5,6 @@ import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
 import SpotlightCard from '@/components/SpotlightCard';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
-import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
 import {
   isSupabaseConfigured,
@@ -241,7 +240,6 @@ export function LoginView({ onBack, onComplete }) {
             </SpotlightCard>
           </FadeContent>
         </main>
-        <AppFooter compact />
       </div>
     </div>
   );

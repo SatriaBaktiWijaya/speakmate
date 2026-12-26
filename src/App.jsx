@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
-import { AppFooter } from '@/components/AppFooter';
 import { BrandMark } from '@/components/BrandMark';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { LandingPage } from '@/components/LandingPage';
@@ -1029,7 +1028,6 @@ export default function App() {
           </div>
         </section>
       )}
-      <AppFooter compact />
       </div>
     </div>
   );
