@@ -1,11 +1,12 @@
 import { ArrowUpRight, Heart } from 'lucide-react';
+import { BrandMark } from '@/components/BrandMark';
 import { MENTORS } from '@/data/categories';
 
 export function AppFooter({ compact = false, onStart, onSelectMentor }) {
   if (compact) {
     return (
       <footer className="compact-footer">
-        <span>SpeakMate</span>
+        <BrandMark size={20} />
         <span className="made-by">
           Made with <Heart size={12} className="love-heart" fill="currentColor" /> by{' '}
           <strong>Satria</strong>
@@ -22,8 +23,8 @@ export function AppFooter({ compact = false, onStart, onSelectMentor }) {
         <div className="footer-grid">
           {/* Brand Column */}
           <div className="footer-brand-col">
-            <a href="#top" className="footer-logo">
-              SpeakMate
+            <a href="#top" className="footer-logo" aria-label="SpeakMate">
+              <BrandMark size={30} showBadge />
             </a>
             <p className="footer-tagline">
               Studio latihan bicara &amp; koreksi grammar real-time.

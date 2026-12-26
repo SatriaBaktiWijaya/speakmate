@@ -18,6 +18,7 @@ import SpotlightCard from '@/components/SpotlightCard';
 import CountUp from '@/components/CountUp';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
+import { BrandMark } from '@/components/BrandMark';
 import { computeDashboardMetrics } from '@/lib/analytics';
 import { MENTORS } from '@/data/categories';
 
@@ -143,7 +144,7 @@ export function ProgressDashboard({
           <span>Mulai Sesi</span>
         </button>
         <button type="button" className="brand brand-btn" onClick={onGoHome}>
-          SpeakMate
+          <BrandMark size={25} />
         </button>
       </header>
 

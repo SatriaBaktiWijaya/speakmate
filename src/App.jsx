@@ -21,6 +21,7 @@ import {
 import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
+import { BrandMark } from '@/components/BrandMark';
 import { LandingPage } from '@/components/LandingPage';
 import { LoginView } from '@/components/LoginView';
 import { SessionSetup } from '@/components/SessionSetup';
@@ -630,7 +631,7 @@ export default function App() {
             }}
             title="Kembali ke Beranda"
           >
-            SpeakMate
+            <BrandMark size={25} />
           </button>
           <span className="timer-badge">
             <Clock size={12} />

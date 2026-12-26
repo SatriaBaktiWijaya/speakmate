@@ -5,6 +5,7 @@ import ShinyText from '@/components/ShinyText';
 import SpotlightCard from '@/components/SpotlightCard';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
+import { BrandMark } from '@/components/BrandMark';
 import {
   isSupabaseConfigured,
   mapSupabaseUser,
@@ -126,7 +127,7 @@ export function LoginView({ onBack, onComplete }) {
             <ArrowLeft size={16} />
             <span>Beranda</span>
           </button>
-          <span className="brand">SpeakMate</span>
+          <BrandMark size={24} />
         </header>
 
         <main className="auth-stage">
@@ -138,6 +139,9 @@ export function LoginView({ onBack, onComplete }) {
               borderGlow={0.5}
               spotlightSize={280}
             >
+          <div className="auth-brand-icon">
+            <BrandMark size={44} iconOnly />
+          </div>
           <h2 className="auth-title">
             <ShinyText
               text={mode === 'login' ? 'Masuk Akun' : 'Buat Akun'}

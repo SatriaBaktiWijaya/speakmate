@@ -2695,6 +2695,55 @@ html {
   color: var(--muted);
 }
 
+/* SpeakMate Brand Lockup & Wordmark */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  user-select: none;
+}
+
+.brand-svg {
+  flex-shrink: 0;
+  display: block;
+  filter: drop-shadow(0 2px 10px color-mix(in srgb, var(--mentor-accent, #7dd3fc) 22%, transparent));
+}
+
+.brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 1.02rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.wm-speak {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.wm-mate {
+  font-weight: 500;
+  color: #a1a1aa;
+}
+
+.brand-beta-pill {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mentor-accent, #7dd3fc) 40%, transparent);
+  background: color-mix(in srgb, var(--mentor-accent, #7dd3fc) 12%, transparent);
+  color: var(--mentor-accent, #7dd3fc);
+}
+
+.auth-brand-icon {
+  display: flex;
+  justify-content: center;
+  margin-bottom: -4px;
+}
+
 /* Session Setup (Mulai Sesi) & User Pill */
 .user-pill {
   height: 34px;

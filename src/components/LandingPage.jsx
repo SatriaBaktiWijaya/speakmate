@@ -9,6 +9,7 @@ import {
 import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
+import { BrandMark } from '@/components/BrandMark';
 import SpotlightCard from '@/components/SpotlightCard';
 import {
   BilingualBridgeVisual,
@@ -70,7 +71,9 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
         {/* Sticky Minimal Header */}
         <header className="landing-nav">
           <div className="landing-nav-inner">
-            <a href="#top" className="brand brand-link">SpeakMate</a>
+            <a href="#top" className="brand brand-link" aria-label="SpeakMate">
+              <BrandMark size={28} showBadge />
+            </a>
 
             <nav className="nav-links" aria-label="Navigasi utama">
               <a href="#fitur">Fitur</a>

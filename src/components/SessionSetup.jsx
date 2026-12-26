@@ -16,6 +16,7 @@ import {
 import { MentorOrb } from '@/components/MentorOrb';
 import { AmbientBackdrop } from '@/components/AmbientBackdrop';
 import { AppFooter } from '@/components/AppFooter';
+import { BrandMark } from '@/components/BrandMark';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
 import { LANGUAGE_MODES, LEVELS, MENTORS } from '@/data/categories';
@@ -100,7 +101,7 @@ export function SessionSetup({
       <div className="app ui-layer">
       <header className="topbar">
         <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
-          SpeakMate
+          <BrandMark size={26} />
         </button>
 
         <div className="topbar-right">
