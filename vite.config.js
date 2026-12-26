@@ -346,6 +346,7 @@ Return ONLY valid JSON with these exact keys:
 
 export default defineConfig({
   plugins: [react(), speakmateApiPlugin()],
+  envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   resolve: {
     alias: {
       '@': path.resolve(process.cwd(), './src'),
