@@ -7,6 +7,9 @@ import {
   Orbit,
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
+import SpotlightCard from '@/components/SpotlightCard';
 import {
   BilingualBridgeVisual,
   CustomContextVisual,
@@ -61,251 +64,317 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
 
   return (
     <div className="landing-page" style={{ '--mentor-accent': previewMentor.accent }}>
-      {/* Sticky Minimal Header */}
-      <header className="landing-nav">
-        <div className="landing-nav-inner">
-          <a href="#top" className="brand brand-link">SpeakMate</a>
+      <AmbientBackdrop color={previewMentor.accent} intensity={0.78} opacity={0.46} />
 
-          <nav className="nav-links" aria-label="Navigasi utama">
-            <a href="#fitur">Fitur</a>
-            <a href="#mentor">Mentor</a>
-            <a href="#alur">Alur</a>
-          </nav>
+      <div className="ui-layer">
+        {/* Sticky Minimal Header */}
+        <header className="landing-nav">
+          <div className="landing-nav-inner">
+            <a href="#top" className="brand brand-link">SpeakMate</a>
 
-          <div className="landing-nav-actions">
-            {user ? (
-              <button type="button" className="solid-btn nav-cta" onClick={onStart}>
-                <span>Studio ({user.name})</span>
-                <ArrowRight size={14} />
-              </button>
-            ) : (
-              <>
-                <button type="button" className="ghost-nav-btn" onClick={onLogin}>
-                  Masuk
-                </button>
+            <nav className="nav-links" aria-label="Navigasi utama">
+              <a href="#fitur">Fitur</a>
+              <a href="#mentor">Mentor</a>
+              <a href="#alur">Alur</a>
+            </nav>
+
+            <div className="landing-nav-actions">
+              {user ? (
                 <button type="button" className="solid-btn nav-cta" onClick={onStart}>
-                  <span>Mulai</span>
+                  <span>Studio ({user.name})</span>
                   <ArrowRight size={14} />
                 </button>
-              </>
-            )}
+              ) : (
+                <>
+                  <button type="button" className="ghost-nav-btn" onClick={onLogin}>
+                    Masuk
+                  </button>
+                  <button type="button" className="solid-btn nav-cta" onClick={onStart}>
+                    <span>Mulai</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Hero — Big Visual Orb, Minimal Copy */}
-      <section id="top" className="lp-hero">
-        <FadeContent trigger="mount" duration={0.4} className="lp-hero-orb">
-          <button
-            type="button"
-            className="orb-center landing-hero-orb-btn"
-            onClick={() => setPreviewIdx((i) => (i + 1) % MENTORS.length)}
-            title="Klik untuk ganti preview orb"
-          >
-            <MentorOrb
-              orbKey={previewMentor.orbKey}
-              size={252}
-              state="idle"
-              ariaLabel={previewMentor.label}
-            />
-          </button>
-          <span className="orb-caption">
-            <span className="chip-dot" style={{ background: previewMentor.accent }} />
-            {previewMentor.label}
-          </span>
-        </FadeContent>
-
-        <FadeContent trigger="mount" delay={0.07} duration={0.4} className="lp-hero-copy">
-          <h1 className="lp-h1">
-            <ShinyText
-              text="Bicara Langsung. Terkoreksi Instan."
-              color="#a1a1aa"
-              shineColor="#ffffff"
-              speed={3.4}
-            />
-          </h1>
-          <p className="lp-sub">6 mentor suara real-time dengan koreksi grammar otomatis.</p>
-
-          <div className="landing-actions">
-            <button type="button" className="speak-btn" onClick={onStart}>
-              <span>{user ? 'Buka Studio' : 'Mulai Sesi'}</span>
-              <ArrowRight size={17} />
-            </button>
-            <a href="#fitur" className="ghost-pill">
-              Lihat Fitur
-            </a>
-          </div>
-        </FadeContent>
-      </section>
-
-      {/* Visual-First Features Grid (Animated Dioramas + Micro Copy) */}
-      <section id="fitur" className="lp-section">
-        <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
-          <span className="lp-kicker">Fitur</span>
-          <h2 className="lp-h2">Lihat cara kerjanya sekilas.</h2>
-        </FadeContent>
-
-        <div className="lp-visual-grid">
-          <FadeContent trigger="scroll" duration={0.4} className="vis-card vis-card-wide">
-            <LiveVoiceVisual />
-            <div className="vis-meta">
-              <h3>Suara Dua Arah</h3>
-              <p>Ngobrol langsung tanpa pencet kirim.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.05} duration={0.4} className="vis-card">
-            <GrammarFixVisual />
-            <div className="vis-meta">
-              <h3>Koreksi Otomatis</h3>
-              <p>Salah langsung dirapikan natural.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.1} duration={0.4} className="vis-card">
-            <TopicGuardrailVisual />
-            <div className="vis-meta">
-              <h3>Fokus Peran</h3>
-              <p>Bebas coding, matematika, &amp; topik luar.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.12} duration={0.4} className="vis-card">
-            <BilingualBridgeVisual />
-            <div className="vis-meta">
-              <h3>Indo &amp; Inggris</h3>
-              <p>Campur bahasa tetap dipahami.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.16} duration={0.4} className="vis-card">
-            <SessionScoreVisual />
-            <div className="vis-meta">
-              <h3>Kesimpulan Sesi</h3>
-              <p>Skor &amp; evaluasi otomatis di akhir.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.18} duration={0.4} className="vis-card">
-            <CustomContextVisual />
-            <div className="vis-meta">
-              <h3>Skenario Kustom</h3>
-              <p>Tempel lowongan atau poin slide sendiri.</p>
-            </div>
-          </FadeContent>
-
-          <FadeContent trigger="scroll" delay={0.22} duration={0.4} className="vis-card">
-            <StreakBankVisual />
-            <div className="vis-meta">
-              <h3>Streak &amp; Bank Koreksi</h3>
-              <p>Pantau tren skor &amp; latih ulang kesalahan.</p>
-            </div>
-          </FadeContent>
-        </div>
-      </section>
-
-      {/* Interactive 6-Mentor Orb Showcase — Minimal Text */}
-      <section id="mentor" className="lp-section">
-        <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
-          <span className="lp-kicker">6 Mentor</span>
-          <h2 className="lp-h2">Tiap peran punya orb &amp; suara sendiri.</h2>
-        </FadeContent>
-
-        <FadeContent trigger="scroll" duration={0.4} className="mentor-showcase">
-          <div className="mentor-list" role="tablist" aria-label="Daftar mentor">
-            {MENTORS.map((m, idx) => {
-              const active = idx === previewIdx;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`mentor-row-btn ${active ? 'active' : ''}`}
-                  onClick={() => setPreviewIdx(idx)}
-                >
-                  <span className="chip-dot" style={{ background: m.accent }} />
-                  <span className="mentor-row-name">{m.label}</span>
-                  <span className="mentor-row-voice">{m.voiceName}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mentor-preview-panel">
-            <div className="preview-orb-frame">
+        {/* Hero — Big Visual Orb, Minimal Copy */}
+        <section id="top" className="lp-hero">
+          <FadeContent trigger="mount" duration={0.4} className="lp-hero-orb">
+            <button
+              type="button"
+              className="orb-center landing-hero-orb-btn"
+              onClick={() => setPreviewIdx((i) => (i + 1) % MENTORS.length)}
+              title="Klik untuk ganti preview orb"
+            >
               <MentorOrb
                 orbKey={previewMentor.orbKey}
-                size={208}
+                size={252}
                 state="idle"
                 ariaLabel={previewMentor.label}
               />
-            </div>
+            </button>
+            <span className="orb-caption">
+              <span className="chip-dot" style={{ background: previewMentor.accent }} />
+              {previewMentor.label}
+            </span>
+          </FadeContent>
 
-            <div className="preview-info">
-              <span className="preview-badge" style={{ color: previewMentor.accent }}>
-                {micro.tag}
-              </span>
-              <h3>{previewMentor.label}</h3>
-              <p className="preview-example">{micro.line}</p>
-              <button
-                type="button"
-                className="solid-btn preview-try-btn"
-                onClick={() => onStartWithMentor(previewIdx)}
-              >
-                <span>Coba Sekarang</span>
-                <ArrowRight size={15} />
+          <FadeContent trigger="mount" delay={0.07} duration={0.4} className="lp-hero-copy">
+            <h1 className="lp-h1">
+              <ShinyText
+                text="Bicara Langsung. Terkoreksi Instan."
+                color="#a1a1aa"
+                shineColor="#ffffff"
+                speed={3.4}
+              />
+            </h1>
+            <p className="lp-sub">6 mentor suara real-time dengan koreksi grammar otomatis.</p>
+
+            <div className="landing-actions">
+              <button type="button" className="speak-btn" onClick={onStart}>
+                <span>{user ? 'Buka Studio' : 'Mulai Sesi'}</span>
+                <ArrowRight size={17} />
               </button>
+              <a href="#fitur" className="ghost-pill">
+                Lihat Fitur
+              </a>
             </div>
-          </div>
-        </FadeContent>
-      </section>
+          </FadeContent>
+        </section>
 
-      {/* Visual 4-Step Flow Strip */}
-      <section id="alur" className="lp-section">
-        <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
-          <span className="lp-kicker">Alur</span>
-          <h2 className="lp-h2">Empat langkah singkat.</h2>
-        </FadeContent>
+        {/* Visual-First Features Grid (Animated Dioramas + React Bits SpotlightCard) */}
+        <section id="fitur" className="lp-section">
+          <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
+            <span className="lp-kicker">Fitur</span>
+            <h2 className="lp-h2">Lihat cara kerjanya sekilas.</h2>
+          </FadeContent>
 
-        <FadeContent trigger="scroll" duration={0.4} className="flow-strip">
-          {FLOW_STEPS.map((st) => {
-            const Icon = st.icon;
-            return (
-              <div key={st.num} className="flow-node">
-                <div className="flow-icon-ring">
-                  <Icon size={18} />
+          <div className="lp-visual-grid">
+            <FadeContent trigger="scroll" duration={0.4} className="vis-card-wide">
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor={previewMentor.accent}
+                intensity={0.14}
+                borderGlow={0.55}
+                spotlightSize={320}
+              >
+                <LiveVoiceVisual />
+                <div className="vis-meta">
+                  <h3>Suara Dua Arah</h3>
+                  <p>Ngobrol langsung tanpa pencet kirim.</p>
                 </div>
-                <span className="flow-num">{st.num}</span>
-                <h3>{st.title}</h3>
-                <p>{st.hint}</p>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.05} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#4ade80"
+                intensity={0.13}
+                borderGlow={0.5}
+              >
+                <GrammarFixVisual />
+                <div className="vis-meta">
+                  <h3>Koreksi Otomatis</h3>
+                  <p>Salah langsung dirapikan natural.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.1} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#c084fc"
+                intensity={0.13}
+                borderGlow={0.5}
+              >
+                <TopicGuardrailVisual />
+                <div className="vis-meta">
+                  <h3>Fokus Peran</h3>
+                  <p>Bebas coding, matematika, &amp; topik luar.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.12} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#7dd3fc"
+                intensity={0.13}
+                borderGlow={0.5}
+              >
+                <BilingualBridgeVisual />
+                <div className="vis-meta">
+                  <h3>Indo &amp; Inggris</h3>
+                  <p>Campur bahasa tetap dipahami.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.16} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#34d399"
+                intensity={0.13}
+                borderGlow={0.5}
+              >
+                <SessionScoreVisual />
+                <div className="vis-meta">
+                  <h3>Kesimpulan Sesi</h3>
+                  <p>Skor &amp; evaluasi otomatis di akhir.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.18} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#7dd3fc"
+                intensity={0.13}
+                borderGlow={0.5}
+              >
+                <CustomContextVisual />
+                <div className="vis-meta">
+                  <h3>Skenario Kustom</h3>
+                  <p>Tempel lowongan atau poin slide sendiri.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+
+            <FadeContent trigger="scroll" delay={0.22} duration={0.4}>
+              <SpotlightCard
+                className="vis-card sp-surface"
+                spotlightColor="#fb923c"
+                intensity={0.14}
+                borderGlow={0.55}
+              >
+                <StreakBankVisual />
+                <div className="vis-meta">
+                  <h3>Streak &amp; Bank Koreksi</h3>
+                  <p>Pantau tren skor &amp; latih ulang kesalahan.</p>
+                </div>
+              </SpotlightCard>
+            </FadeContent>
+          </div>
+        </section>
+
+        {/* Interactive 6-Mentor Orb Showcase */}
+        <section id="mentor" className="lp-section">
+          <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
+            <span className="lp-kicker">6 Mentor</span>
+            <h2 className="lp-h2">Tiap peran punya orb &amp; suara sendiri.</h2>
+          </FadeContent>
+
+          <FadeContent trigger="scroll" duration={0.4} className="mentor-showcase">
+            <div className="mentor-list" role="tablist" aria-label="Daftar mentor">
+              {MENTORS.map((m, idx) => {
+                const active = idx === previewIdx;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`mentor-row-btn ${active ? 'active' : ''}`}
+                    onClick={() => setPreviewIdx(idx)}
+                  >
+                    <span className="chip-dot" style={{ background: m.accent }} />
+                    <span className="mentor-row-name">{m.label}</span>
+                    <span className="mentor-row-voice">{m.voiceName}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <SpotlightCard
+              className="mentor-preview-panel sp-surface"
+              spotlightColor={previewMentor.accent}
+              intensity={0.16}
+              borderGlow={0.6}
+              spotlightSize={320}
+            >
+              <div className="preview-orb-frame">
+                <MentorOrb
+                  orbKey={previewMentor.orbKey}
+                  size={208}
+                  state="idle"
+                  ariaLabel={previewMentor.label}
+                />
               </div>
-            );
-          })}
-        </FadeContent>
-      </section>
 
-      {/* Clean Closing CTA */}
-      <section className="lp-cta-section">
-        <FadeContent trigger="scroll" duration={0.4} className="lp-cta-box">
-          <h2>Siap mulai latihan?</h2>
-          <button type="button" className="speak-btn" onClick={onStart}>
-            <span>{user ? 'Masuk Studio' : 'Mulai Sesi'}</span>
-            <ArrowRight size={17} />
-          </button>
-        </FadeContent>
-      </section>
+              <div className="preview-info">
+                <span className="preview-badge" style={{ color: previewMentor.accent }}>
+                  {micro.tag}
+                </span>
+                <h3>{previewMentor.label}</h3>
+                <p className="preview-example">{micro.line}</p>
+                <button
+                  type="button"
+                  className="solid-btn preview-try-btn"
+                  onClick={() => onStartWithMentor(previewIdx)}
+                >
+                  <span>Coba Sekarang</span>
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </SpotlightCard>
+          </FadeContent>
+        </section>
 
-      <footer className="lp-footer">
-        <span>SpeakMate</span>
-        <a
-          href="https://github.com/SatriaBaktiWijaya/speakmate"
-          target="_blank"
-          rel="noreferrer"
-        >
-          GitHub
-        </a>
-      </footer>
+        {/* Visual 4-Step Flow Strip */}
+        <section id="alur" className="lp-section">
+          <FadeContent trigger="scroll" duration={0.4} className="lp-section-head">
+            <span className="lp-kicker">Alur</span>
+            <h2 className="lp-h2">Empat langkah singkat.</h2>
+          </FadeContent>
+
+          <FadeContent trigger="scroll" duration={0.4} className="flow-strip">
+            {FLOW_STEPS.map((st) => {
+              const Icon = st.icon;
+              return (
+                <SpotlightCard
+                  key={st.num}
+                  className="flow-node sp-surface"
+                  spotlightColor="#ffffff"
+                  intensity={0.11}
+                  borderGlow={0.45}
+                >
+                  <div className="flow-icon-ring">
+                    <Icon size={18} />
+                  </div>
+                  <span className="flow-num">{st.num}</span>
+                  <h3>{st.title}</h3>
+                  <p>{st.hint}</p>
+                </SpotlightCard>
+              );
+            })}
+          </FadeContent>
+        </section>
+
+        {/* Clean Closing CTA */}
+        <section className="lp-cta-section">
+          <FadeContent trigger="scroll" duration={0.4}>
+            <SpotlightCard
+              className="lp-cta-box sp-surface"
+              spotlightColor={previewMentor.accent}
+              intensity={0.16}
+              borderGlow={0.55}
+              spotlightSize={380}
+              ambient={true}
+            >
+              <h2>Siap mulai latihan?</h2>
+              <button type="button" className="speak-btn" onClick={onStart}>
+                <span>{user ? 'Masuk Studio' : 'Mulai Sesi'}</span>
+                <ArrowRight size={17} />
+              </button>
+            </SpotlightCard>
+          </FadeContent>
+        </section>
+
+        <AppFooter onStart={onStart} onSelectMentor={onStartWithMentor} />
+      </div>
     </div>
   );
 }

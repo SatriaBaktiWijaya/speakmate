@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
 import { LandingPage } from '@/components/LandingPage';
 import { LoginView } from '@/components/LoginView';
 import { SessionSetup } from '@/components/SessionSetup';
@@ -614,7 +616,9 @@ export default function App() {
   const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
 
   return (
-    <div className="app" style={{ '--mentor-accent': mentor.accent }}>
+    <div className="page-frame" style={{ '--mentor-accent': mentor.accent }}>
+      <AmbientBackdrop color={mentor.accent} intensity={isLiveActive ? 0.85 : 0.62} opacity={isLiveActive ? 0.48 : 0.36} />
+      <div className="app ui-layer">
       <header className="topbar">
         <div className="session-left">
           <button
@@ -1013,6 +1017,8 @@ export default function App() {
           </div>
         </section>
       )}
+      <AppFooter compact />
+      </div>
     </div>
   );
 }

@@ -1,25 +1,38 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock, Sparkles } from 'lucide-react';
 import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
+import SpotlightCard from '@/components/SpotlightCard';
+import CountUp from '@/components/CountUp';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
 import { formatDuration } from '@/lib/storage';
 
 export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNewSession }) {
   const report = session?.report;
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <button type="button" className="ghost-back" onClick={onBackToSetup}>
-          <ArrowLeft size={16} />
-          <span>Menu Sesi</span>
-        </button>
-        <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
-          SpeakMate
-        </button>
-      </header>
+    <div className="page-frame">
+      <AmbientBackdrop color="#4ade80" intensity={0.6} opacity={0.34} />
+      <div className="app ui-layer">
+        <header className="topbar">
+          <button type="button" className="ghost-back" onClick={onBackToSetup}>
+            <ArrowLeft size={16} />
+            <span>Menu Sesi</span>
+          </button>
+          <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
+            SpeakMate
+          </button>
+        </header>
 
-      <main className="summary-stage">
-        <FadeContent trigger="mount" duration={0.35} className="summary-card">
+        <main className="summary-stage">
+          <FadeContent trigger="mount" duration={0.35} className="summary-wrap">
+            <SpotlightCard
+              className="summary-card sp-surface"
+              spotlightColor="#4ade80"
+              intensity={0.14}
+              borderGlow={0.5}
+              spotlightSize={320}
+            >
           <div className="summary-head">
             <div>
               <span className="res-tag">{session?.category || 'Sesi'}</span>
@@ -30,7 +43,9 @@ export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNe
 
             {!loading && report?.score > 0 && (
               <div className="score-ring">
-                <span className="score-num">{report.score}</span>
+                <span className="score-num">
+                  <CountUp to={report.score} duration={1.1} trigger="load" />
+                </span>
                 <span className="score-label">Skor</span>
               </div>
             )}
@@ -98,17 +113,20 @@ export function SessionSummary({ session, loading, onBackToSetup, onGoHome, onNe
             </>
           )}
 
-          <div className="summary-actions">
-            <button type="button" className="ghost-pill" onClick={onBackToSetup}>
-              Ganti Mentor
-            </button>
-            <button type="button" className="speak-btn" onClick={onNewSession}>
-              <span>Latihan Lagi</span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </FadeContent>
-      </main>
+            <div className="summary-actions">
+              <button type="button" className="ghost-pill" onClick={onBackToSetup}>
+                Ganti Mentor
+              </button>
+              <button type="button" className="speak-btn" onClick={onNewSession}>
+                <span>Latihan Lagi</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+            </SpotlightCard>
+          </FadeContent>
+        </main>
+        <AppFooter compact />
+      </div>
     </div>
   );
 }

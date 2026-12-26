@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
+import SpotlightCard from '@/components/SpotlightCard';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
 import {
   isSupabaseConfigured,
   mapSupabaseUser,
@@ -115,17 +118,26 @@ export function LoginView({ onBack, onComplete }) {
   };
 
   return (
-    <div className="app auth-shell">
-      <header className="topbar">
-        <button type="button" className="ghost-back" onClick={onBack}>
-          <ArrowLeft size={16} />
-          <span>Beranda</span>
-        </button>
-        <span className="brand">SpeakMate</span>
-      </header>
+    <div className="page-frame">
+      <AmbientBackdrop color="#7dd3fc" intensity={0.62} opacity={0.35} />
+      <div className="app auth-shell ui-layer">
+        <header className="topbar">
+          <button type="button" className="ghost-back" onClick={onBack}>
+            <ArrowLeft size={16} />
+            <span>Beranda</span>
+          </button>
+          <span className="brand">SpeakMate</span>
+        </header>
 
-      <main className="auth-stage">
-        <FadeContent trigger="mount" duration={0.32} className="auth-card">
+        <main className="auth-stage">
+          <FadeContent trigger="mount" duration={0.32} className="auth-wrap">
+            <SpotlightCard
+              className="auth-card sp-surface"
+              spotlightColor="#7dd3fc"
+              intensity={0.14}
+              borderGlow={0.5}
+              spotlightSize={280}
+            >
           <h2 className="auth-title">
             <ShinyText
               text={mode === 'login' ? 'Masuk Akun' : 'Buat Akun'}
@@ -215,11 +227,14 @@ export function LoginView({ onBack, onComplete }) {
             </button>
           </form>
 
-          <button type="button" className="guest-link" onClick={handleGuest} disabled={busy}>
-            Lanjut sebagai Tamu (tanpa sinkronisasi cloud)
-          </button>
-        </FadeContent>
-      </main>
+            <button type="button" className="guest-link" onClick={handleGuest} disabled={busy}>
+              Lanjut sebagai Tamu (tanpa sinkronisasi cloud)
+            </button>
+            </SpotlightCard>
+          </FadeContent>
+        </main>
+        <AppFooter compact />
+      </div>
     </div>
   );
 }

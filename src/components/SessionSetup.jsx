@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
 import { LANGUAGE_MODES, LEVELS, MENTORS } from '@/data/categories';
@@ -93,7 +95,9 @@ export function SessionSetup({
   };
 
   return (
-    <div className="app" style={{ '--mentor-accent': mentor.accent }}>
+    <div className="page-frame" style={{ '--mentor-accent': mentor.accent }}>
+      <AmbientBackdrop color={mentor.accent} intensity={0.68} opacity={0.38} />
+      <div className="app ui-layer">
       <header className="topbar">
         <button type="button" className="brand brand-btn" onClick={onGoHome} title="Kembali ke Beranda">
           SpeakMate
@@ -328,6 +332,8 @@ export function SessionSetup({
           </div>
         </FadeContent>
       )}
+      <AppFooter compact />
+      </div>
     </div>
   );
 }

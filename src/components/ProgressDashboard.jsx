@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import FadeContent from '@/components/FadeContent';
 import ShinyText from '@/components/ShinyText';
+import SpotlightCard from '@/components/SpotlightCard';
+import CountUp from '@/components/CountUp';
+import { AmbientBackdrop } from '@/components/AmbientBackdrop';
+import { AppFooter } from '@/components/AppFooter';
 import { computeDashboardMetrics } from '@/lib/analytics';
 import { MENTORS } from '@/data/categories';
 
@@ -130,7 +134,9 @@ export function ProgressDashboard({
   };
 
   return (
-    <div className="app dash-shell">
+    <div className="page-frame">
+      <AmbientBackdrop color="#4ade80" intensity={0.55} opacity={0.32} />
+      <div className="app dash-shell ui-layer">
       <header className="topbar">
         <button type="button" className="ghost-back" onClick={onBack}>
           <ArrowLeft size={16} />
@@ -159,22 +165,26 @@ export function ProgressDashboard({
 
       {/* KPI Row */}
       <FadeContent trigger="mount" delay={0.05} duration={0.35} className="kpi-grid">
-        <div className="kpi-card">
+        <SpotlightCard className="kpi-card sp-surface" spotlightColor="#7dd3fc" intensity={0.12} borderGlow={0.45}>
           <span className="kpi-label"><Sparkles size={13} /> Total Sesi</span>
-          <strong className="kpi-val">{metrics.totalSessions}</strong>
-        </div>
-        <div className="kpi-card">
+          <strong className="kpi-val"><CountUp to={metrics.totalSessions} duration={0.9} trigger="load" /></strong>
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card sp-surface" spotlightColor="#4ade80" intensity={0.12} borderGlow={0.45}>
           <span className="kpi-label"><Award size={13} /> Rata-rata Skor</span>
-          <strong className="kpi-val">{metrics.avgScore || '—'}</strong>
-        </div>
-        <div className="kpi-card">
+          <strong className="kpi-val">
+            {metrics.avgScore ? <CountUp to={metrics.avgScore} duration={1} trigger="load" /> : '—'}
+          </strong>
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card sp-surface" spotlightColor="#c084fc" intensity={0.12} borderGlow={0.45}>
           <span className="kpi-label"><Clock size={13} /> Menit Latihan</span>
-          <strong className="kpi-val">{metrics.totalMinutes} m</strong>
-        </div>
-        <div className="kpi-card">
+          <strong className="kpi-val">
+            <CountUp to={metrics.totalMinutes} duration={0.9} suffix=" m" trigger="load" />
+          </strong>
+        </SpotlightCard>
+        <SpotlightCard className="kpi-card sp-surface" spotlightColor="#fb923c" intensity={0.12} borderGlow={0.45}>
           <span className="kpi-label"><BookMarked size={13} /> Bank Koreksi</span>
-          <strong className="kpi-val">{metrics.corrections.length}</strong>
-        </div>
+          <strong className="kpi-val"><CountUp to={metrics.corrections.length} duration={0.9} trigger="load" /></strong>
+        </SpotlightCard>
       </FadeContent>
 
       {/* Score Trend + Category Breakdown */}
@@ -305,6 +315,8 @@ export function ProgressDashboard({
           </div>
         )}
       </FadeContent>
+      <AppFooter compact />
+    </div>
     </div>
   );
 }
