@@ -123,6 +123,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
 
   const liveClientRef = useRef(null);
+  const liveAttemptRef = useRef(0);
   const recognitionRef = useRef(null);
   const touchStartX = useRef(null);
   const latestConfigRef = useRef({});
@@ -202,7 +203,8 @@ export default function App() {
 
     return () => {
       authSub?.unsubscribe();
-      liveClientRef.current?.disconnect();
+      liveAttemptRef.current += 1;
+      GeminiLiveClient.disconnectAll();
     };
   }, []);
 
@@ -225,8 +227,12 @@ export default function App() {
   });
 
   const stopLiveSession = () => {
-    liveClientRef.current?.disconnect();
+    liveAttemptRef.current += 1;
+    GeminiLiveClient.disconnectAll();
     liveClientRef.current = null;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setLiveState('idle');
     setLiveVolumes({ input: 0, output: 0 });
   };
@@ -410,6 +416,13 @@ export default function App() {
   };
 
   const startLiveSession = async () => {
+    const attemptId = ++liveAttemptRef.current;
+    GeminiLiveClient.disconnectAll();
+    liveClientRef.current = null;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
     setError('');
     setLiveUserText('');
     setLiveTutorText('');
@@ -424,26 +437,43 @@ export default function App() {
       setLiveState('connecting');
       creds = await requestLiveCredentials(customApiKey);
     } catch (err) {
+      if (liveAttemptRef.current !== attemptId) return;
       setLiveState('idle');
       setError(err.message || 'Gagal meminta token Gemini Live.');
       return;
     }
 
+    // Abort immediately if the user already pressed Stop or spammed Speak again
+    if (liveAttemptRef.current !== attemptId) return;
+
+    const isCurrent = () => liveAttemptRef.current === attemptId;
+
     const client = new GeminiLiveClient({
-      onStateChange: (st) => setLiveState(st),
-      onVolume: (vol) =>
+      onStateChange: (st) => {
+        if (isCurrent()) setLiveState(st);
+      },
+      onVolume: (vol) => {
+        if (!isCurrent()) return;
         setLiveVolumes((prev) => ({
           input: vol.input !== undefined ? vol.input : prev.input,
           output: vol.output !== undefined ? vol.output : prev.output,
-        })),
-      onUserTranscript: (text) => setLiveUserText(text),
-      onTutorTranscript: (text) => setLiveTutorText(text),
+        }));
+      },
+      onUserTranscript: (text) => {
+        if (isCurrent()) setLiveUserText(text);
+      },
+      onTutorTranscript: (text) => {
+        if (isCurrent()) setLiveTutorText(text);
+      },
       onTurnComplete: ({ userText, tutorText }) => {
+        if (!isCurrent()) return;
         if (userText && userText.length > 2) {
           runGrammarAnalysis(userText, { skipReply: true, liveTutorReply: tutorText });
         }
       },
-      onError: (msg) => setError(msg),
+      onError: (msg) => {
+        if (isCurrent()) setError(msg);
+      },
     });
 
     liveClientRef.current = client;
@@ -460,7 +490,11 @@ export default function App() {
           customContext,
         }),
       });
+      if (!isCurrent()) {
+        client.disconnect();
+      }
     } catch (err) {
+      if (!isCurrent()) return;
       setError(err.message || 'Gagal menghubungkan Gemini 4 Live.');
       stopLiveSession();
     }
@@ -828,7 +862,15 @@ export default function App() {
             onClick={toggleSpeak}
           >
             {isLiveActive ? <PhoneOff size={18} /> : <Mic size={18} />}
-            <span>{isLiveActive ? 'Selesai' : isDictating ? 'Berhenti' : 'Bicara'}</span>
+            <span>
+              {liveState === 'connecting'
+                ? 'Batal'
+                : isLiveActive
+                  ? 'Selesai'
+                  : isDictating
+                    ? 'Berhenti'
+                    : 'Bicara'}
+            </span>
           </button>
 
           <button

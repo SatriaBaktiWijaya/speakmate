@@ -1,5 +1,7 @@
 // Real-time bidirectional voice client for Gemini Live API (models/gemini-4-live)
 
+const ACTIVE_CLIENTS = new Set();
+
 function downsampleTo16k(float32Data, inputSampleRate) {
   if (inputSampleRate === 16000) {
     const out = new Int16Array(float32Data.length);
@@ -64,6 +66,13 @@ function base64ToFloat32(base64) {
 }
 
 export class GeminiLiveClient {
+  static disconnectAll() {
+    for (const client of Array.from(ACTIVE_CLIENTS)) {
+      client.disconnect();
+    }
+    ACTIVE_CLIENTS.clear();
+  }
+
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
     this.ws = null;
@@ -79,6 +88,7 @@ export class GeminiLiveClient {
     this.tutorTranscript = '';
     this.speakingTimeout = null;
     this.closedIntentionally = false;
+    this.cleanedUp = false;
   }
 
   async connect({
@@ -89,7 +99,12 @@ export class GeminiLiveClient {
     voiceName = 'Aoede',
     systemInstruction,
   }) {
+    // Guarantee no previous zombie client or AudioContext can overlap
+    GeminiLiveClient.disconnectAll();
+    ACTIVE_CLIENTS.add(this);
+
     this.closedIntentionally = false;
+    this.cleanedUp = false;
     this.isReady = false;
     this.userTranscript = '';
     this.tutorTranscript = '';
@@ -97,7 +112,7 @@ export class GeminiLiveClient {
     this.callbacks.onStateChange?.('connecting');
 
     // Request mic first so browser permission prompt appears immediately
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
         echoCancellation: true,
@@ -106,26 +121,57 @@ export class GeminiLiveClient {
       },
     });
 
+    if (this.closedIntentionally) {
+      for (const track of stream.getTracks()) track.stop();
+      this.cleanup();
+      return;
+    }
+    this.stream = stream;
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     this.inputCtx = new AudioCtx();
     this.outputCtx = new AudioCtx({ sampleRate: 24000 });
     await this.inputCtx.resume();
     await this.outputCtx.resume();
 
+    if (this.closedIntentionally) {
+      this.cleanup();
+      return;
+    }
+
     const wsUrl = token
       ? `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`
       : `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
 
     await new Promise((resolve, reject) => {
+      if (this.closedIntentionally) {
+        this.cleanup();
+        resolve();
+        return;
+      }
+
       const ws = new WebSocket(wsUrl);
       this.ws = ws;
 
       const timeout = setTimeout(() => {
-        reject(new Error('Koneksi ke Gemini Live API timeout.'));
-        ws.close();
+        if (!this.closedIntentionally) {
+          reject(new Error('Koneksi ke Gemini Live API timeout.'));
+        }
+        try {
+          ws.close();
+        } catch {}
       }, 12000);
 
       ws.onopen = () => {
+        if (this.closedIntentionally) {
+          clearTimeout(timeout);
+          try {
+            ws.close();
+          } catch {}
+          this.cleanup();
+          resolve();
+          return;
+        }
         ws.send(
           JSON.stringify({
             setup: {
@@ -149,8 +195,10 @@ export class GeminiLiveClient {
       };
 
       ws.onmessage = async (event) => {
+        if (this.closedIntentionally) return;
         try {
           const text = event.data instanceof Blob ? await event.data.text() : event.data;
+          if (this.closedIntentionally) return;
           const msg = JSON.parse(text);
 
           if (msg.setupComplete) {
@@ -170,16 +218,21 @@ export class GeminiLiveClient {
 
       ws.onerror = () => {
         clearTimeout(timeout);
-        if (!this.isReady) {
+        if (!this.isReady && !this.closedIntentionally) {
           reject(new Error('Gagal terhubung ke WebSocket Gemini Live API.'));
         }
       };
 
       ws.onclose = (ev) => {
         clearTimeout(timeout);
-        if (!this.isReady && !this.closedIntentionally) {
+        if (this.closedIntentionally) {
+          this.cleanup();
+          resolve();
+          return;
+        }
+        if (!this.isReady) {
           reject(new Error(ev.reason || `Koneksi Live API ditutup (code ${ev.code}).`));
-        } else if (!this.closedIntentionally) {
+        } else {
           this.callbacks.onError?.(ev.reason || `Sesi Live berakhir (code ${ev.code}).`);
         }
         this.cleanup();
@@ -188,17 +241,18 @@ export class GeminiLiveClient {
   }
 
   startMicStreaming() {
-    if (!this.inputCtx || !this.stream) return;
+    if (this.closedIntentionally || !this.inputCtx || !this.stream) return;
 
     this.source = this.inputCtx.createMediaStreamSource(this.stream);
     this.processor = this.inputCtx.createScriptProcessor(4096, 1, 1);
 
     this.processor.onaudioprocess = (e) => {
-      if (!this.isReady || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      if (this.closedIntentionally || !this.isReady || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
 
       const inputData = e.inputBuffer.getChannelData(0);
 
-      // Compute input RMS level for orb reactivity
       let sumSq = 0;
       for (let i = 0; i < inputData.length; i++) sumSq += inputData[i] * inputData[i];
       const rms = Math.min(1, Math.sqrt(sumSq / inputData.length) * 4.5);
@@ -219,7 +273,6 @@ export class GeminiLiveClient {
       );
     };
 
-    // Route through silent gain so mic doesn't echo into speakers
     const silentGain = this.inputCtx.createGain();
     silentGain.gain.value = 0;
     this.source.connect(this.processor);
@@ -228,6 +281,7 @@ export class GeminiLiveClient {
   }
 
   handleServerMessage(msg) {
+    if (this.closedIntentionally) return;
     const sc = msg.serverContent;
     if (!sc) return;
 
@@ -267,7 +321,7 @@ export class GeminiLiveClient {
   }
 
   enqueueAudio(base64) {
-    if (!this.outputCtx) return;
+    if (this.closedIntentionally || !this.isReady || !this.outputCtx) return;
 
     const { float32, rms } = base64ToFloat32(base64);
     const buffer = this.outputCtx.createBuffer(1, float32.length, 24000);
@@ -288,10 +342,10 @@ export class GeminiLiveClient {
 
     src.onended = () => {
       this.activeSources.delete(src);
-      if (this.activeSources.size === 0) {
+      if (this.activeSources.size === 0 && !this.closedIntentionally) {
         clearTimeout(this.speakingTimeout);
         this.speakingTimeout = setTimeout(() => {
-          if (this.activeSources.size === 0 && this.isReady) {
+          if (this.activeSources.size === 0 && this.isReady && !this.closedIntentionally) {
             this.callbacks.onVolume?.({ output: 0 });
             this.callbacks.onStateChange?.('listening');
           }
@@ -303,11 +357,13 @@ export class GeminiLiveClient {
   stopPlayback() {
     for (const src of this.activeSources) {
       try {
+        src.onended = null;
         src.stop();
+        src.disconnect();
       } catch {}
     }
     this.activeSources.clear();
-    if (this.outputCtx) {
+    if (this.outputCtx && this.outputCtx.state !== 'closed') {
       this.nextPlayTime = this.outputCtx.currentTime;
     }
     this.callbacks.onVolume?.({ output: 0 });
@@ -319,11 +375,15 @@ export class GeminiLiveClient {
   }
 
   cleanup() {
+    ACTIVE_CLIENTS.delete(this);
+    if (this.cleanedUp) return;
+    this.cleanedUp = true;
     this.isReady = false;
     clearTimeout(this.speakingTimeout);
     this.stopPlayback();
 
     if (this.processor) {
+      this.processor.onaudioprocess = null;
       try {
         this.processor.disconnect();
       } catch {}
@@ -340,20 +400,27 @@ export class GeminiLiveClient {
       this.stream = null;
     }
     if (this.inputCtx) {
-      this.inputCtx.close().catch(() => {});
+      const ctx = this.inputCtx;
       this.inputCtx = null;
+      if (ctx.state !== 'closed') ctx.close().catch(() => {});
     }
     if (this.outputCtx) {
-      this.outputCtx.close().catch(() => {});
+      const ctx = this.outputCtx;
       this.outputCtx = null;
+      if (ctx.state !== 'closed') ctx.close().catch(() => {});
     }
     if (this.ws) {
+      const ws = this.ws;
+      this.ws = null;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
       try {
-        if (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) {
-          this.ws.close();
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
         }
       } catch {}
-      this.ws = null;
     }
 
     this.callbacks.onVolume?.({ input: 0, output: 0 });
