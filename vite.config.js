@@ -477,6 +477,42 @@ function speakmateApiPlugin() {
               )
               .join('\n\n');
 
+            const buildLocalFallback = (reasonNote = '') => {
+              const keyCorrections = turns
+                .filter(
+                  (t) =>
+                    t.original &&
+                    t.corrected &&
+                    t.original.trim().toLowerCase() !== t.corrected.trim().toLowerCase()
+                )
+                .slice(0, 4)
+                .map((t) => `${t.original} → ${t.corrected}`);
+              const missionsArr = Array.isArray(payload.missions) ? payload.missions : [];
+              const doneCount = missionsArr.filter((m) => m && m.done).length;
+              const fillerCount = Number(payload.fluency?.fillerCount) || 0;
+              const score = Math.min(
+                95,
+                Math.max(
+                  62,
+                  70 + doneCount * 6 + Math.min(10, turns.length * 2) - Math.min(10, fillerCount * 2)
+                )
+              );
+              return {
+                score,
+                summary: `Anda menyelesaikan ${turns.length} percakapan pada sesi ${category} (${level}). Alur komunikasi sudah cukup jelas dan sesi berhasil disimpan.`,
+                strengths: [
+                  'Berani langsung mempraktikkan kalimat sesuai topik.',
+                  'Struktur gagasan utama mudah dipahami.',
+                ],
+                improvements: [
+                  'Perhatikan konsistensi tenses dan pilihan frasa natural.',
+                  reasonNote || 'Pertahankan ritme latihan harian agar semakin lancar.',
+                ],
+                keyCorrections,
+                fallback: true,
+              };
+            };
+
             const systemPrompt = `You are SpeakMate, evaluating a completed speaking practice session.
 Category: ${category}
 Level: ${level}
@@ -492,31 +528,60 @@ Return ONLY valid JSON in Bahasa Indonesia with these exact keys:
 
             const userContent = `${customContext ? `Custom Scenario Context:\n"""\n${customContext}\n"""\n\n` : ''}Session Transcript:\n"""\n${transcriptBlock}\n"""`;
 
-            const apiRes = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`,
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-goog-api-key': apiKey,
-                },
-                body: JSON.stringify({
-                  systemInstruction: { parts: [{ text: systemPrompt }] },
-                  contents: [{ role: 'user', parts: [{ text: userContent }] }],
-                  generationConfig: { responseMimeType: 'application/json' },
-                }),
+            const retryable = new Set([429, 500, 502, 503, 504]);
+            let apiRes = null;
+            let data = {};
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 15000);
+              try {
+                apiRes = await fetch(
+                  `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`,
+                  {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'x-goog-api-key': apiKey,
+                    },
+                    body: JSON.stringify({
+                      systemInstruction: { parts: [{ text: systemPrompt }] },
+                      contents: [{ role: 'user', parts: [{ text: userContent }] }],
+                      generationConfig: { responseMimeType: 'application/json' },
+                    }),
+                    signal: controller.signal,
+                  }
+                );
+                data = await apiRes.json().catch(() => ({}));
+                if (apiRes.ok || !retryable.has(apiRes.status) || attempt === 1) break;
+              } catch {
+                apiRes = null;
+                if (attempt === 1) break;
+              } finally {
+                clearTimeout(timer);
               }
-            );
+              await new Promise((r) => setTimeout(r, 750));
+            }
 
-            const data = await apiRes.json().catch(() => ({}));
-            if (!apiRes.ok) {
-              return sendJson(apiRes.status, {
-                error: data.error?.message || 'Gagal membuat kesimpulan sesi',
-              });
+            if (!apiRes || !apiRes.ok) {
+              return sendJson(
+                200,
+                buildLocalFallback('Evaluasi otomatis lokal digunakan sementara karena layanan AI sedang sibuk.')
+              );
             }
 
             const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-            const parsed = JSON.parse(rawText);
+            let parsed;
+            try {
+              parsed = JSON.parse(rawText);
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('invalid');
+              }
+            } catch {
+              return sendJson(
+                200,
+                buildLocalFallback('Evaluasi otomatis lokal digunakan sementara karena respons AI tidak lengkap.')
+              );
+            }
             return sendJson(200, {
               score: Math.max(0, Math.min(100, Number(parsed.score) || 80)),
               summary: typeof parsed.summary === 'string' ? parsed.summary : 'Sesi latihan selesai dengan baik.',

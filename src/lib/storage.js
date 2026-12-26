@@ -1,5 +1,25 @@
 const SESSION_KEY = 'speakmate_user_session_v1';
 const HISTORY_PREFIX = 'speakmate_history_v1_';
+const PENDING_SUMMARY_KEY = 'speakmate_pending_summary_v1';
+
+export function loadPendingSummary() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_SUMMARY_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePendingSummary(session) {
+  try {
+    if (!session) {
+      sessionStorage.removeItem(PENDING_SUMMARY_KEY);
+    } else {
+      sessionStorage.setItem(PENDING_SUMMARY_KEY, JSON.stringify(session));
+    }
+  } catch {}
+}
 
 export function loadUserSession() {
   try {

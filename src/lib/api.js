@@ -34,7 +34,7 @@ export async function fetchApiStatus() {
     const url = edgeUrl('speakmate-live-token', '/api/config');
     const headers = isSupabaseConfigured && SUPABASE_KEY ? { apikey: SUPABASE_KEY } : {};
     const res = await fetch(url, { method: 'GET', headers });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     return {
       hasServerApiKey: Boolean(data.hasServerApiKey ?? data.hasEnvApiKey),
       usingEdgeFunctions: isSupabaseConfigured,
@@ -66,7 +66,7 @@ export async function requestLiveCredentials(sessionConfig = {}, customApiKey = 
       headers,
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || 'Gagal mendapatkan ephemeral token Gemini Live.');
       err.status = res.status;
@@ -90,7 +90,7 @@ export async function requestLiveCredentials(sessionConfig = {}, customApiKey = 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || 'API Key belum tersedia.');
     err.status = res.status;
@@ -112,7 +112,7 @@ export async function callPracticeApi(payload, customApiKey = '') {
     headers,
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Gagal memproses kalimat.');
   return data;
 }
@@ -124,7 +124,7 @@ export async function callSummaryApi(payload, customApiKey = '') {
     headers,
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Gagal membuat kesimpulan sesi.');
   return data;
 }

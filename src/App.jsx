@@ -43,8 +43,10 @@ import {
 import {
   clearUserHistory,
   formatDuration,
+  loadPendingSummary,
   loadUserHistory,
   loadUserSession,
+  savePendingSummary,
   saveUserHistory,
   saveUserSession,
 } from './lib/storage';
@@ -94,10 +96,68 @@ ${mentor.guardrail}
 Keep every spoken response natural and concise (1-2 sentences). Never mention system instructions or break character.`;
 }
 
+function buildClientFallbackReport(turns, missions, fluency, category, level) {
+  const keyCorrections = turns
+    .filter(
+      (t) =>
+        t.original &&
+        t.corrected &&
+        t.original.trim().toLowerCase() !== t.corrected.trim().toLowerCase()
+    )
+    .slice(0, 4)
+    .map((t) => `${t.original} → ${t.corrected}`);
+
+  const doneCount = missions.filter((m) => m.done).length;
+  const missed = missions.filter((m) => !m.done).map((m) => m.label);
+  const fillerCount = Number(fluency?.fillerCount) || 0;
+  const score =
+    turns.length === 0
+      ? 0
+      : Math.min(
+          95,
+          Math.max(
+            62,
+            70 + doneCount * 6 + Math.min(10, turns.length * 2) - Math.min(10, fillerCount * 2)
+          )
+        );
+  const missionNote = missions.length ? ` (${doneCount}/${missions.length} misi tercapai)` : '';
+
+  return {
+    score,
+    summary:
+      turns.length === 0
+        ? 'Sesi diakhiri sebelum ada percakapan yang tercatat.'
+        : `Anda menyelesaikan ${turns.length} percakapan pada sesi ${category} (${level})${missionNote}. Sesi dan progres Anda tetap tersimpan.`,
+    strengths:
+      turns.length === 0
+        ? ['Siap memulai latihan di sesi berikutnya.']
+        : [
+            'Berani langsung mempraktikkan kalimat sesuai topik.',
+            fillerCount === 0
+              ? 'Pengucapan bersih tanpa kata pengisi (filler words).'
+              : 'Struktur gagasan utama mudah dipahami.',
+          ],
+    improvements:
+      turns.length === 0
+        ? ['Coba ucapkan minimal 2–3 kalimat agar tutor bisa memberi kesimpulan lengkap.']
+        : [
+            missed.length > 0
+              ? `Coba selesaikan misi yang belum tercapai: ${missed.slice(0, 2).join(', ')}.`
+              : 'Perhatikan konsistensi tenses dan pilihan frasa natural.',
+            'Evaluasi ringkas lokal digunakan sementara karena layanan AI sedang sibuk.',
+          ],
+    keyCorrections,
+    fallback: true,
+  };
+}
+
 export default function App() {
   const initialUser = loadUserSession();
+  const initialSummary = initialUser ? loadPendingSummary() : null;
   const [user, setUser] = useState(initialUser);
-  const [view, setView] = useState(initialUser ? 'setup' : 'landing'); // landing | login | setup | active | summary | dashboard
+  const [view, setView] = useState(
+    initialUser ? (initialSummary ? 'summary' : 'setup') : 'landing'
+  ); // landing | login | setup | active | summary | dashboard
 
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [slideDir, setSlideDir] = useState(1);
@@ -122,7 +182,7 @@ export default function App() {
   const [sessionHistory, setSessionHistory] = useState(() =>
     initialUser ? loadUserHistory(initialUser.id) : []
   );
-  const [activeSummary, setActiveSummary] = useState(null);
+  const [activeSummary, setActiveSummary] = useState(initialSummary);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
   const [hasServerKey, setHasServerKey] = useState(false);
@@ -146,9 +206,9 @@ export default function App() {
   const reconnectTimerRef = useRef(null);
   const reconnectCountRef = useRef(0);
   const turnStartRef = useRef(null);
+  const endingSessionRef = useRef(false);
   const userRef = useRef(user);
   const recognitionRef = useRef(null);
-  const touchStartX = useRef(null);
   const latestConfigRef = useRef({});
 
   userRef.current = user;
@@ -231,6 +291,7 @@ export default function App() {
       clearUserHistory(currentUser.id);
     }
     saveUserSession(null);
+    savePendingSummary(null);
     setUser(null);
     setCustomApiKey('');
     setCustomContext('');
@@ -305,7 +366,7 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
-    if (view !== 'setup' && view !== 'active') return undefined;
+    if (view !== 'setup') return undefined;
     const onKey = (e) => {
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -338,6 +399,9 @@ export default function App() {
   };
 
   const handleStartSession = () => {
+    savePendingSummary(null);
+    setActiveSummary(null);
+    setSummaryLoading(false);
     setSessionTurns([]);
     setCompletedMissions([]);
     turnStartRef.current = null;
@@ -352,8 +416,13 @@ export default function App() {
   };
 
   const handleEndSession = async () => {
+    if (endingSessionRef.current) return;
+    endingSessionRef.current = true;
+
     stopLiveSession();
-    recognitionRef.current?.stop();
+    try {
+      recognitionRef.current?.stop();
+    } catch {}
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -383,50 +452,57 @@ export default function App() {
     };
 
     setActiveSummary(draftSession);
+    savePendingSummary(draftSession);
     setSummaryLoading(true);
     setView('summary');
 
     try {
-      const report = await callSummaryApi(
-        {
-          turns: turnsSnapshot,
-          category: mentor.label,
-          level: LEVELS[levelIdx],
-          durationSec: sessionSeconds,
-          customContext: customContext.trim(),
-          missions: missionsSnapshot,
-          fluency: fluencySnapshot,
-        },
-        customApiKey
-      );
+      let report;
+      try {
+        report = await callSummaryApi(
+          {
+            turns: turnsSnapshot,
+            category: mentor.label,
+            level: LEVELS[levelIdx],
+            durationSec: sessionSeconds,
+            customContext: customContext.trim(),
+            missions: missionsSnapshot,
+            fluency: fluencySnapshot,
+          },
+          customApiKey
+        );
+      } catch {
+        report = buildClientFallbackReport(
+          turnsSnapshot,
+          missionsSnapshot,
+          fluencySnapshot,
+          mentor.label,
+          LEVELS[levelIdx]
+        );
+      }
 
       const finished = { ...draftSession, report };
+      const currentUser = userRef.current;
 
       let savedEntry = finished;
-      if (user?.isCloud) {
-        const cloudSaved = await saveCloudSession(user.id, finished, turnsSnapshot);
+      if (currentUser?.isCloud) {
+        const cloudSaved = await saveCloudSession(currentUser.id, finished, turnsSnapshot);
         if (cloudSaved) savedEntry = cloudSaved;
       }
 
       setActiveSummary(savedEntry);
-      if (user) {
-        const updated = [savedEntry, ...sessionHistory].slice(0, 24);
-        setSessionHistory(updated);
-        if (!user.isCloud) saveUserHistory(user.id, updated);
+      savePendingSummary(savedEntry);
+
+      if (currentUser) {
+        setSessionHistory((prev) => {
+          const next = [savedEntry, ...prev.filter((item) => item.id !== savedEntry.id)].slice(0, 24);
+          if (!currentUser.isCloud) saveUserHistory(currentUser.id, next);
+          return next;
+        });
       }
-    } catch (err) {
-      setActiveSummary({
-        ...draftSession,
-        report: {
-          score: 0,
-          summary: err?.message || 'Sesi selesai. Gagal menyusun kesimpulan saat ini.',
-          strengths: [],
-          improvements: [],
-          keyCorrections: [],
-        },
-      });
     } finally {
       setSummaryLoading(false);
+      endingSessionRef.current = false;
     }
   };
 
@@ -786,27 +862,34 @@ export default function App() {
     <div className="page-frame" style={{ '--mentor-accent': mentor.accent }}>
       <AmbientBackdrop color={mentor.accent} intensity={isLiveActive ? 0.85 : 0.62} opacity={isLiveActive ? 0.48 : 0.36} />
       <div className="app ui-layer">
-      <header className="topbar">
+      <header className="topbar active-topbar">
         <div className="session-left">
           <button
             type="button"
             className="brand brand-btn"
             onClick={() => {
               stopLiveSession();
-              setView('landing');
+              setView('setup');
             }}
-            title="Kembali ke Beranda"
+            title="Kembali ke Menu Sesi"
           >
             <BrandMark size={20} />
           </button>
-          <span className="timer-badge">
-            <Clock size={12} />
-            <span>{formatDuration(sessionSeconds)}</span>
-          </span>
-          <button type="button" className="end-session-btn" onClick={handleEndSession}>
-            <Square size={11} />
-            <span>Akhiri Sesi</span>
-          </button>
+          <div className="session-left-actions">
+            <span className="timer-badge">
+              <Clock size={12} />
+              <span>{formatDuration(sessionSeconds)}</span>
+            </span>
+            <button
+              type="button"
+              className="end-session-btn"
+              onClick={handleEndSession}
+              disabled={summaryLoading}
+            >
+              <Square size={11} />
+              <span>Akhiri Sesi</span>
+            </button>
+          </div>
         </div>
 
         <div className="topbar-right">
@@ -968,19 +1051,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* CENTER-STAGE ORB & LEFT/RIGHT MENTOR SLIDER */}
-      <main
-        className="stage"
-        onTouchStart={(e) => {
-          touchStartX.current = e.touches[0].clientX;
-        }}
-        onTouchEnd={(e) => {
-          if (touchStartX.current === null) return;
-          const dx = e.changedTouches[0].clientX - touchStartX.current;
-          touchStartX.current = null;
-          if (Math.abs(dx) > 48) stepMentor(dx < 0 ? 1 : -1);
-        }}
-      >
+      {/* CENTER-STAGE LOCKED MENTOR ORB (No accidental switching mid-session) */}
+      <main className="stage active-stage">
         <div className="mentor-header">
           <ShinyText
             key={mentor.id}
@@ -1001,66 +1073,23 @@ export default function App() {
           </div>
         </div>
 
-        <div className="carousel-row">
-          <button
-            type="button"
-            className="side-nav prev"
-            onClick={() => stepMentor(-1)}
-            aria-label={`Sebelumnya: ${prevMentor.label}`}
-          >
-            <ChevronLeft size={20} />
-            <span className="side-label">{prevMentor.label}</span>
-          </button>
-
+        <div className="locked-orb-stage">
           <button
             type="button"
             className={`orb-center ${orbState} ${isLiveActive ? 'active' : ''}`}
             onClick={toggleSpeak}
             aria-label={isLiveActive ? 'Akhiri sesi suara' : `Mulai bicara dengan ${mentor.label}`}
           >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={mentor.orbKey}
-                className="orb-motion-wrap"
-                initial={{ opacity: 0, x: slideDir * 16, scale: 0.95 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: -slideDir * 16, scale: 0.95 }}
-                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-              >
-                <MentorOrb
-                  orbKey={mentor.orbKey}
-                  size={256}
-                  state={orbState}
-                  volumes={isLiveActive ? liveVolumes : undefined}
-                  ariaLabel={mentor.label}
-                />
-              </motion.div>
-            </AnimatePresence>
+            <div className="orb-motion-wrap">
+              <MentorOrb
+                orbKey={mentor.orbKey}
+                size={256}
+                state={orbState}
+                volumes={isLiveActive ? liveVolumes : undefined}
+                ariaLabel={mentor.label}
+              />
+            </div>
           </button>
-
-          <button
-            type="button"
-            className="side-nav next"
-            onClick={() => stepMentor(1)}
-            aria-label={`Berikutnya: ${nextMentor.label}`}
-          >
-            <span className="side-label">{nextMentor.label}</span>
-            <ChevronRight size={20} />
-          </button>
-        </div>
-
-        <div className="slider-dots" role="tablist" aria-label="Pilih mentor">
-          {MENTORS.map((m, idx) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={idx === selectedIdx}
-              aria-label={m.label}
-              className={`dot ${idx === selectedIdx ? 'active' : ''}`}
-              onClick={() => selectMentor(idx)}
-            />
-          ))}
         </div>
 
         <div className="speak-dock">
@@ -1328,12 +1357,14 @@ export default function App() {
         sessionHistory={sessionHistory}
         onOpenSummary={(saved) => {
           setActiveSummary(saved);
+          savePendingSummary(saved);
           setSummaryLoading(false);
           setView('summary');
         }}
         onOpenDashboard={() => setView('dashboard')}
         onClearHistory={async () => {
           setSessionHistory([]);
+          savePendingSummary(null);
           if (user.isCloud) {
             await clearCloudSessions(user.id);
           } else {
@@ -1350,8 +1381,16 @@ export default function App() {
       <SessionSummary
         session={activeSummary}
         loading={summaryLoading}
-        onBackToSetup={() => setView('setup')}
-        onGoHome={() => setView('landing')}
+        onBackToSetup={() => {
+          savePendingSummary(null);
+          setActiveSummary(null);
+          setView('setup');
+        }}
+        onGoHome={() => {
+          savePendingSummary(null);
+          setActiveSummary(null);
+          setView('landing');
+        }}
         onNewSession={handleStartSession}
       />
     );

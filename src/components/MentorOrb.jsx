@@ -19,7 +19,8 @@ export function MentorOrb({ orbKey, size = 260, state = 'idle', volumes, ariaLab
   return (
     <OrbComponent
       key={orbKey}
-      size={size}
+      size="100%"
+      style={{ width: '100%', height: '100%', maxWidth: size, maxHeight: size }}
       state={state}
       volumes={volumes}
       wrapper="glass"

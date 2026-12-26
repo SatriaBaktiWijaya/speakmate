@@ -198,9 +198,15 @@ export function SessionSetup({
             <span>{streak.current}</span>
           </button>
 
-          <button type="button" className="pill-btn" onClick={onOpenDashboard}>
+          <button
+            type="button"
+            className="pill-btn setup-progress-btn"
+            onClick={onOpenDashboard}
+            aria-label="Progres"
+            title="Dashboard Progres & Bank Koreksi"
+          >
             <BarChart3 size={13} />
-            <span>Progres</span>
+            <span className="progress-btn-label">Progres</span>
           </button>
 
           <span className="user-pill">
