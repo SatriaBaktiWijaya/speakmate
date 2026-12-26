@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Mic, Shield, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, FileText, Flame, Mic, Shield, Sparkles, X } from 'lucide-react';
 
 /**
  * 1. Bidirectional Real-Time Voice Stream Diorama
@@ -222,6 +222,78 @@ export function SessionScoreVisual() {
           <div className="sc-bar">
             <div className="sc-fill w-96" />
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 6. Custom Scenario Diorama (JD / Slide -> Tailored Mentor Question)
+ */
+const CUSTOM_CASES = [
+  { tag: 'Job Desc', snippet: 'React · Frontend', question: '“Explain a tough React bug you solved.”' },
+  { tag: 'Slide Pitch', snippet: 'AI Voice SaaS', question: '“What makes your voice flow unique?”' },
+];
+
+export function CustomContextVisual() {
+  const [idx, setIdx] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setIdx((i) => (i + 1) % CUSTOM_CASES.length), 3400);
+    return () => clearInterval(id);
+  }, []);
+
+  const item = CUSTOM_CASES[idx];
+
+  return (
+    <div className="vis-stage vis-custom" aria-hidden="true">
+      <div className="cc-flow" key={idx}>
+        <div className="cc-doc">
+          <FileText size={14} />
+          <div>
+            <span className="cc-tag">{item.tag}</span>
+            <span className="cc-sub">{item.snippet}</span>
+          </div>
+        </div>
+        <ArrowRight size={15} className="cc-arrow" />
+        <div className="cc-q">{item.question}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 7. Daily Streak + Personal Correction Bank Diorama
+ */
+export function StreakBankVisual() {
+  return (
+    <div className="vis-stage vis-streak" aria-hidden="true">
+      <div className="st-flame-box">
+        <div className="st-flame-icon">
+          <Flame size={20} />
+        </div>
+        <div className="st-flame-meta">
+          <strong>7 Hari</strong>
+          <span>Streak</span>
+        </div>
+      </div>
+
+      <div className="st-spark-box">
+        <svg viewBox="0 0 140 52" className="st-spark-svg" fill="none">
+          <path
+            d="M6 40 L34 32 L62 35 L92 20 L132 10"
+            stroke="#4ade80"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="st-spark-line"
+          />
+          <circle cx="132" cy="10" r="3.5" fill="#4ade80" />
+        </svg>
+        <div className="st-bank-chip">
+          <Check size={11} />
+          <span>14 frasa tersimpan</span>
         </div>
       </div>
     </div>

@@ -1,10 +1,54 @@
-import { useRef } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Clock, LogOut, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileText,
+  Flame,
+  LogOut,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { MentorOrb } from '@/components/MentorOrb';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
 import { LANGUAGE_MODES, LEVELS, MENTORS } from '@/data/categories';
 import { formatDuration } from '@/lib/storage';
+import { computeStreak } from '@/lib/analytics';
+
+const CONTEXT_PLACEHOLDERS = {
+  'Job Interview':
+    'Tempel deskripsi lowongan kerja (JD) atau posisi yang dilamar…\nContoh: Frontend Engineer (React, TypeScript, REST API) — fokus pengalaman problem solving & kerja tim.',
+  Presentation:
+    'Tempel poin slide atau pitch presentasi Anda…\nContoh: Pitch aplikasi SpeakMate — masalah latihan speaking, solusi AI real-time, target mahasiswa & pekerja.',
+  'Business Meeting':
+    'Tempel agenda rapat atau update proyek Anda…\nContoh: Weekly sprint sync — fitur login selesai, kendala integrasi payment, target rilis Jumat.',
+  'Travel & Café':
+    'Tulis skenario spesifik perjalanan Anda…\nContoh: Check-in hotel di Tokyo lebih awal dan minta rekomendasi ramen halal terdekat.',
+  'Daily Chat':
+    'Tulis topik obrolan yang ingin dibahas…\nContoh: Membahas film sci-fi favorit dan rencana liburan akhir pekan.',
+  'Grammar Corrector':
+    'Tulis konteks tulisan/percakapan Anda…\nContoh: Email formal ke klien luar negeri untuk menanyakan jadwal meeting.',
+};
+
+const CONTEXT_TEMPLATES = {
+  'Job Interview':
+    'Posisi: Junior Frontend Engineer (React & TypeScript). Tanggung jawab: membangun antarmuka responsif, integrasi REST/WebSocket API, dan kolaborasi dengan tim desain. Wawancara fokus pada pengalaman proyek, tantangan teknis, dan komunikasi.',
+  Presentation:
+    'Topik Pitch: SpeakMate — Studio latihan berbicara AI real-time. Poin utama: 1) Banyak orang paham teori tapi ragu bicara, 2) Koreksi grammar instan saat mengobrol, 3) Kesimpulan & skor progres otomatis.',
+  'Business Meeting':
+    'Agenda Sprint Review: Update modul autentikasi selesai 100%, integrasi API pihak ketiga tertunda 2 hari, butuh keputusan prioritas sebelum rilis Jumat.',
+  'Travel & Café':
+    'Skenario: Baru tiba di bandara Singapura, ingin membeli kopi dengan susu oat tanpa gula lalu menanyakan rute MRT tercepat ke hotel.',
+  'Daily Chat':
+    'Topik santai: Cerita rutinitas olahraga pagi, rekomendasi buku/film terbaru, dan rencana akhir pekan.',
+  'Grammar Corrector':
+    'Konteks: Menulis pesan profesional ke manajer internasional untuk melaporkan progres kerja mingguan.',
+};
 
 export function SessionSetup({
   user,
@@ -14,19 +58,39 @@ export function SessionSetup({
   onSelectLanguage,
   levelIdx,
   onSelectLevel,
+  customContext,
+  onChangeCustomContext,
   sessionHistory,
   onOpenSummary,
+  onOpenDashboard,
   onClearHistory,
   onStartSession,
   onGoHome,
   onLogout,
 }) {
+  const [showContext, setShowContext] = useState(Boolean(customContext));
   const touchStartX = useRef(null);
+  const fileInputRef = useRef(null);
+
   const mentor = MENTORS[selectedIdx];
   const prevMentor = MENTORS[(selectedIdx - 1 + MENTORS.length) % MENTORS.length];
   const nextMentor = MENTORS[(selectedIdx + 1) % MENTORS.length];
+  const streak = useMemo(() => computeStreak(sessionHistory), [sessionHistory]);
 
   const step = (delta) => onSelectMentor((selectedIdx + delta + MENTORS.length) % MENTORS.length);
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '').slice(0, 3000);
+      onChangeCustomContext(content);
+      setShowContext(true);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   return (
     <div className="app" style={{ '--mentor-accent': mentor.accent }}>
@@ -36,17 +100,30 @@ export function SessionSetup({
         </button>
 
         <div className="topbar-right">
-          <button type="button" className="ghost-nav-btn" onClick={onGoHome}>
-            Beranda
+          <button
+            type="button"
+            className={`streak-pill ${streak.current > 0 ? 'lit' : ''}`}
+            onClick={onOpenDashboard}
+            title="Lihat Dashboard Progres & Bank Koreksi"
+          >
+            <Flame size={13} />
+            <span>{streak.current}</span>
           </button>
+
+          <button type="button" className="pill-btn" onClick={onOpenDashboard}>
+            <BarChart3 size={13} />
+            <span>Progres</span>
+          </button>
+
           <span className="user-pill">
             {user.avatarUrl ? (
               <img src={user.avatarUrl} alt="" className="user-avatar-img" referrerPolicy="no-referrer" />
             ) : (
               <span className="user-avatar">{user.name.charAt(0).toUpperCase()}</span>
             )}
-            <span>{user.name}</span>
+            <span className="user-name-text">{user.name}</span>
           </span>
+
           <button type="button" className="icon-btn" onClick={onLogout} title="Keluar" aria-label="Keluar">
             <LogOut size={15} />
           </button>
@@ -145,6 +222,70 @@ export function SessionSetup({
           </div>
         </div>
 
+        {/* Optional Custom Context Toggle (Job Description / Presentation / Agenda) */}
+        <div className="context-zone">
+          <button
+            type="button"
+            className={`context-toggle-btn ${customContext.trim() ? 'filled' : ''}`}
+            onClick={() => setShowContext((v) => !v)}
+          >
+            {showContext ? <X size={14} /> : customContext.trim() ? <FileText size={14} /> : <Plus size={14} />}
+            <span>
+              {customContext.trim()
+                ? 'Konteks Kustom Aktif'
+                : 'Tambah Konteks (Lowongan / Slide / Agenda)'}
+            </span>
+          </button>
+
+          {showContext && (
+            <FadeContent trigger="mount" duration={0.22} className="context-box">
+              <div className="context-box-head">
+                <span>Skenario Kustom · {mentor.label}</span>
+                <div className="context-actions">
+                  <button
+                    type="button"
+                    className="mini-link-btn"
+                    onClick={() => onChangeCustomContext(CONTEXT_TEMPLATES[mentor.id] || '')}
+                  >
+                    Pakai Contoh
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-link-btn"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload size={12} />
+                    <span>File .txt</span>
+                  </button>
+                  {customContext && (
+                    <button
+                      type="button"
+                      className="mini-link-btn muted"
+                      onClick={() => onChangeCustomContext('')}
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.md,.text"
+                  onChange={handleFileUpload}
+                  hidden
+                />
+              </div>
+              <textarea
+                rows={3}
+                maxLength={3000}
+                value={customContext}
+                onChange={(e) => onChangeCustomContext(e.target.value)}
+                placeholder={CONTEXT_PLACEHOLDERS[mentor.id] || 'Tempel konteks latihan Anda…'}
+              />
+            </FadeContent>
+          )}
+        </div>
+
         <button type="button" className="speak-btn start-session-btn" onClick={onStartSession}>
           <span>Mulai Sesi</span>
           <ArrowRight size={17} />
@@ -169,7 +310,10 @@ export function SessionSetup({
                 onClick={() => onOpenSummary(s)}
               >
                 <div className="session-card-top">
-                  <span className="history-cat">{s.category}</span>
+                  <span className="history-cat">
+                    {s.category}
+                    {s.customContext ? ' · Kustom' : ''}
+                  </span>
                   <span className="session-dur">
                     {s.report?.score ? `${s.report.score} · ` : ''}
                     <Clock size={11} />

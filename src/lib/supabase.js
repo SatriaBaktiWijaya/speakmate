@@ -81,8 +81,10 @@ function rowToSession(row) {
     category: row.category,
     level: row.level,
     languageMode: row.language_mode,
+    customContext: row.custom_context || '',
     durationSec: row.duration_sec || 0,
     turnsCount: row.turns_count || turns.length,
+    turns,
     lastCorrected: turns[turns.length - 1]?.corrected || '',
     createdAt: new Date(row.created_at).getTime(),
     report: {
@@ -120,6 +122,7 @@ export async function saveCloudSession(userId, session, turns = []) {
       category: session.category,
       level: session.level || 'Intermediate',
       language_mode: session.languageMode || 'bilingual',
+      custom_context: session.customContext || null,
       duration_sec: session.durationSec || 0,
       turns_count: session.turnsCount || turns.length,
       score: typeof report.score === 'number' ? report.score : null,

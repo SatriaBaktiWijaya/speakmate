@@ -9,9 +9,11 @@ import {
 import { MentorOrb } from '@/components/MentorOrb';
 import {
   BilingualBridgeVisual,
+  CustomContextVisual,
   GrammarFixVisual,
   LiveVoiceVisual,
   SessionScoreVisual,
+  StreakBankVisual,
   TopicGuardrailVisual,
 } from '@/components/LandingVisuals';
 import ShinyText from '@/components/ShinyText';
@@ -181,6 +183,22 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
             <div className="vis-meta">
               <h3>Kesimpulan Sesi</h3>
               <p>Skor &amp; evaluasi otomatis di akhir.</p>
+            </div>
+          </FadeContent>
+
+          <FadeContent trigger="scroll" delay={0.18} duration={0.4} className="vis-card">
+            <CustomContextVisual />
+            <div className="vis-meta">
+              <h3>Skenario Kustom</h3>
+              <p>Tempel lowongan atau poin slide sendiri.</p>
+            </div>
+          </FadeContent>
+
+          <FadeContent trigger="scroll" delay={0.22} duration={0.4} className="vis-card">
+            <StreakBankVisual />
+            <div className="vis-meta">
+              <h3>Streak &amp; Bank Koreksi</h3>
+              <p>Pantau tren skor &amp; latih ulang kesalahan.</p>
             </div>
           </FadeContent>
         </div>

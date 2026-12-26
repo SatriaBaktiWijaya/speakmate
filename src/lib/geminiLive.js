@@ -81,7 +81,14 @@ export class GeminiLiveClient {
     this.closedIntentionally = false;
   }
 
-  async connect({ apiKey, model = 'models/gemini-4-live', voiceName = 'Aoede', systemInstruction }) {
+  async connect({
+    apiKey,
+    token,
+    apiVersion = 'v1beta',
+    model = 'models/gemini-4-live',
+    voiceName = 'Aoede',
+    systemInstruction,
+  }) {
     this.closedIntentionally = false;
     this.isReady = false;
     this.userTranscript = '';
@@ -105,7 +112,9 @@ export class GeminiLiveClient {
     await this.inputCtx.resume();
     await this.outputCtx.resume();
 
-    const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+    const wsUrl = token
+      ? `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`
+      : `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
 
     await new Promise((resolve, reject) => {
       const ws = new WebSocket(wsUrl);

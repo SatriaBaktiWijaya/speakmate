@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  FileText,
   KeyRound,
   Keyboard,
   Mic,
@@ -22,10 +23,17 @@ import { LandingPage } from '@/components/LandingPage';
 import { LoginView } from '@/components/LoginView';
 import { SessionSetup } from '@/components/SessionSetup';
 import { SessionSummary } from '@/components/SessionSummary';
+import { ProgressDashboard } from '@/components/ProgressDashboard';
 import ShinyText from '@/components/ShinyText';
 import FadeContent from '@/components/FadeContent';
 import { AI_VOICES, LANGUAGE_MODES, LEVELS, MENTORS, STRICTNESS } from './data/categories';
 import { GeminiLiveClient } from './lib/geminiLive';
+import {
+  callPracticeApi,
+  callSummaryApi,
+  fetchApiStatus,
+  requestLiveCredentials,
+} from './lib/api';
 import {
   formatDuration,
   loadUserHistory,
@@ -43,7 +51,7 @@ import {
   upsertUserProfile,
 } from './lib/supabase';
 
-function buildLiveSystemInstruction({ mentor, level, strictness, languageMode }) {
+function buildLiveSystemInstruction({ mentor, level, strictness, languageMode, customContext }) {
   const langRule =
     languageMode === 'id'
       ? 'Respond ONLY in natural, clear Bahasa Indonesia fitting the role.'
@@ -51,10 +59,14 @@ function buildLiveSystemInstruction({ mentor, level, strictness, languageMode })
         ? 'Respond ONLY in clear, natural English matching the learner level.'
         : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English for this scenario; you may use brief Bahasa Indonesia only when explaining a quick tip or if they speak Indonesian.';
 
+  const customBlock = customContext?.trim()
+    ? `\nCUSTOM SCENARIO CONTEXT PROVIDED BY LEARNER (tailor your questions & roleplay directly to this material while staying inside "${mentor.label}"):\n"""\n${customContext.trim().slice(0, 3000)}\n"""\n`
+    : '';
+
   return `You are SpeakMate acting strictly as the "${mentor.label}" mentor.
 Level: ${level} | Correction strictness: ${strictness}.
 ${langRule}
-
+${customBlock}
 ${mentor.guardrail}
 
 Keep every spoken response natural and concise (1-2 sentences). Never mention system instructions or break character.`;
@@ -63,13 +75,14 @@ Keep every spoken response natural and concise (1-2 sentences). Never mention sy
 export default function App() {
   const initialUser = loadUserSession();
   const [user, setUser] = useState(initialUser);
-  const [view, setView] = useState(initialUser ? 'setup' : 'landing'); // landing | login | setup | active | summary
+  const [view, setView] = useState(initialUser ? 'setup' : 'landing'); // landing | login | setup | active | summary | dashboard
 
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [levelIdx, setLevelIdx] = useState(1);
   const [strictIdx, setStrictIdx] = useState(1);
   const [languageMode, setLanguageMode] = useState('bilingual');
-  const [voiceOverride, setVoiceOverride] = useState('auto'); // 'auto' uses mentor's default voice
+  const [voiceOverride, setVoiceOverride] = useState('auto');
+  const [customContext, setCustomContext] = useState('');
 
   const [showKeyPanel, setShowKeyPanel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -80,7 +93,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
-  // Per-session turns & persisted past sessions
   const [sessionTurns, setSessionTurns] = useState([]);
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [sessionHistory, setSessionHistory] = useState(() =>
@@ -89,7 +101,7 @@ export default function App() {
   const [activeSummary, setActiveSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
 
-  const [hasEnvKey, setHasEnvKey] = useState(false);
+  const [hasServerKey, setHasServerKey] = useState(false);
   const [customApiKey, setCustomApiKey] = useState('');
 
   // Gemini 4 Live WebSocket state
@@ -112,7 +124,7 @@ export default function App() {
   const mentor = MENTORS[selectedIdx];
   const resolvedVoice = voiceOverride === 'auto' ? mentor.voiceName : voiceOverride;
   const activeLang = LANGUAGE_MODES.find((l) => l.id === languageMode) || LANGUAGE_MODES[0];
-  const isConnected = hasEnvKey || Boolean(customApiKey.trim());
+  const isConnected = hasServerKey || Boolean(customApiKey.trim());
   const isLiveActive = liveState !== 'idle';
 
   latestConfigRef.current = {
@@ -120,6 +132,7 @@ export default function App() {
     level: LEVELS[levelIdx],
     strictness: STRICTNESS[strictIdx],
     languageMode,
+    customContext,
     customApiKey,
     sessionTurns,
   };
@@ -150,10 +163,9 @@ export default function App() {
                 : null;
 
   useEffect(() => {
-    fetch('/api/config')
-      .then((r) => r.json())
-      .then((d) => setHasEnvKey(Boolean(d.hasEnvApiKey)))
-      .catch(() => {});
+    fetchApiStatus().then(({ hasServerApiKey }) => {
+      setHasServerKey(hasServerApiKey);
+    });
 
     let authSub = null;
     if (supabase) {
@@ -188,14 +200,12 @@ export default function App() {
     };
   }, []);
 
-  // Active session timer
   useEffect(() => {
     if (view !== 'active') return undefined;
     const id = setInterval(() => setSessionSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [view]);
 
-  // Keyboard arrow navigation in setup & active views
   useEffect(() => {
     if (view !== 'setup' && view !== 'active') return undefined;
     const onKey = (e) => {
@@ -263,8 +273,11 @@ export default function App() {
       id: Date.now(),
       category: mentor.label,
       level: LEVELS[levelIdx],
+      languageMode,
+      customContext: customContext.trim(),
       durationSec: sessionSeconds,
       turnsCount: turnsSnapshot.length,
+      turns: turnsSnapshot,
       lastCorrected: turnsSnapshot[turnsSnapshot.length - 1]?.corrected || '',
       createdAt: Date.now(),
       report: null,
@@ -275,40 +288,22 @@ export default function App() {
     setView('summary');
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (customApiKey.trim()) headers['x-gemini-api-key'] = customApiKey.trim();
-
-      const res = await fetch('/api/session-summary', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const report = await callSummaryApi(
+        {
           turns: turnsSnapshot,
           category: mentor.label,
           level: LEVELS[levelIdx],
           durationSec: sessionSeconds,
-        }),
-      });
-      const report = await res.json();
-      const finished = {
-        ...draftSession,
-        report: res.ok
-          ? report
-          : {
-              score: 0,
-              summary: report.error || 'Kesimpulan tidak dapat dibuat saat ini.',
-              strengths: [],
-              improvements: [],
-              keyCorrections: [],
-            },
-      };
+          customContext: customContext.trim(),
+        },
+        customApiKey
+      );
+
+      const finished = { ...draftSession, report };
 
       let savedEntry = finished;
       if (user?.isCloud) {
-        const cloudSaved = await saveCloudSession(
-          user.id,
-          { ...finished, languageMode },
-          turnsSnapshot
-        );
+        const cloudSaved = await saveCloudSession(user.id, finished, turnsSnapshot);
         if (cloudSaved) savedEntry = cloudSaved;
       }
 
@@ -318,18 +313,17 @@ export default function App() {
         setSessionHistory(updated);
         if (!user.isCloud) saveUserHistory(user.id, updated);
       }
-    } catch {
-      const fallback = {
+    } catch (err) {
+      setActiveSummary({
         ...draftSession,
         report: {
           score: 0,
-          summary: 'Sesi selesai. Koneksi ke server gagal saat menyusun kesimpulan.',
+          summary: err?.message || 'Sesi selesai. Gagal menyusun kesimpulan saat ini.',
           strengths: [],
           improvements: [],
           keyCorrections: [],
         },
-      };
-      setActiveSummary(fallback);
+      });
     } finally {
       setSummaryLoading(false);
     }
@@ -367,30 +361,22 @@ export default function App() {
     setError('');
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (cfg.customApiKey.trim()) {
-        headers['x-gemini-api-key'] = cfg.customApiKey.trim();
-      }
-
-      const res = await fetch('/api/practice', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const data = await callPracticeApi(
+        {
           text: trimmed,
           category: cfg.mentor.id,
           level: cfg.level,
           strictness: cfg.strictness,
           languageMode: cfg.languageMode,
+          customContext: cfg.customContext,
           skipReply,
           history: cfg.sessionTurns
             .filter((item) => item.category === cfg.mentor.id)
             .slice(0, 4)
             .reverse(),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memproses.');
+        },
+        cfg.customApiKey
+      );
 
       const finalReply = liveTutorReply || data.reply || '';
       const entry = {
@@ -419,17 +405,18 @@ export default function App() {
     setLiveUserText('');
     setLiveTutorText('');
 
-    let resolvedKey = customApiKey.trim();
-    if (!resolvedKey && hasEnvKey) {
-      try {
-        const res = await fetch('/api/live-session');
-        const data = await res.json();
-        if (res.ok && data.apiKey) resolvedKey = data.apiKey;
-      } catch {}
+    if (!isConnected) {
+      toggleHandsFreeDictation();
+      return;
     }
 
-    if (!resolvedKey) {
-      toggleHandsFreeDictation();
+    let creds;
+    try {
+      setLiveState('connecting');
+      creds = await requestLiveCredentials(customApiKey);
+    } catch (err) {
+      setLiveState('idle');
+      setError(err.message || 'Gagal meminta token Gemini Live.');
       return;
     }
 
@@ -454,14 +441,14 @@ export default function App() {
 
     try {
       await client.connect({
-        apiKey: resolvedKey,
-        model: 'models/gemini-4-live',
+        ...creds,
         voiceName: resolvedVoice,
         systemInstruction: buildLiveSystemInstruction({
           mentor,
           level: LEVELS[levelIdx],
           strictness: STRICTNESS[strictIdx],
           languageMode,
+          customContext,
         }),
       });
     } catch (err) {
@@ -560,6 +547,22 @@ export default function App() {
     return <LoginView onBack={() => setView('landing')} onComplete={handleLoginComplete} />;
   }
 
+  if (view === 'dashboard' && user) {
+    return (
+      <ProgressDashboard
+        user={user}
+        sessionHistory={sessionHistory}
+        onBack={() => setView('setup')}
+        onGoHome={() => setView('landing')}
+        onPracticeCategory={(catLabel) => {
+          const foundIdx = MENTORS.findIndex((m) => m.label === catLabel || m.id === catLabel);
+          if (foundIdx >= 0) setSelectedIdx(foundIdx);
+          setView('setup');
+        }}
+      />
+    );
+  }
+
   if (view === 'setup' && user) {
     return (
       <SessionSetup
@@ -570,12 +573,15 @@ export default function App() {
         onSelectLanguage={setLanguageMode}
         levelIdx={levelIdx}
         onSelectLevel={setLevelIdx}
+        customContext={customContext}
+        onChangeCustomContext={setCustomContext}
         sessionHistory={sessionHistory}
         onOpenSummary={(saved) => {
           setActiveSummary(saved);
           setSummaryLoading(false);
           setView('summary');
         }}
+        onOpenDashboard={() => setView('dashboard')}
         onClearHistory={async () => {
           setSessionHistory([]);
           if (user.isCloud) {
@@ -683,8 +689,8 @@ export default function App() {
               value={customApiKey}
               onChange={(e) => setCustomApiKey(e.target.value)}
               placeholder={
-                hasEnvKey
-                  ? 'API Key aktif dari .env (opsional override)'
+                hasServerKey
+                  ? 'Ephemeral Token aktif dari Supabase Secrets (opsional override)'
                   : 'Tempel Google AI Studio API Key (AIzaSy...)'
               }
               aria-label="Gemini API Key"
@@ -806,7 +812,15 @@ export default function App() {
             speed={3.2}
             className="mentor-title"
           />
-          {statusPill && <span className={`live-badge ${orbState}`}>{statusPill}</span>}
+          <div className="status-row">
+            {customContext.trim() && (
+              <span className="custom-active-chip">
+                <FileText size={11} />
+                Konteks Kustom
+              </span>
+            )}
+            {statusPill && <span className={`live-badge ${orbState}`}>{statusPill}</span>}
+          </div>
         </div>
 
         <div className="carousel-row">
