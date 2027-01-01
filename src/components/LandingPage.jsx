@@ -211,8 +211,8 @@ export function LandingPage({ user, onStart, onLogin, onStartWithMentor }) {
               >
                 <BilingualBridgeVisual />
                 <div className="vis-meta">
-                  <h3>Indo &amp; Inggris</h3>
-                  <p>Campur bahasa tetap dipahami.</p>
+                  <h3>ID, EN &amp; JP</h3>
+                  <p>Latihan Inggris, Indonesia, atau Jepang.</p>
                 </div>
               </SpotlightCard>
             </FadeContent>

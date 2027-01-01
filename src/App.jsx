@@ -69,13 +69,21 @@ const MAX_LIVE_RECONNECTS = 3;
 const BASE_RECONNECT_DELAY_MS = 1000;
 const NON_RETRYABLE_WS_CODES = new Set([1000, 1008, 4001, 4003, 4401, 4403]);
 
+function getSpeechLang(mode) {
+  if (mode === 'ja') return 'ja-JP';
+  if (mode === 'id') return 'id-ID';
+  return 'en-US';
+}
+
 function buildLiveSystemInstruction({ mentor, level, strictness, languageMode, customContext }) {
   const langRule =
     languageMode === 'id'
       ? 'Respond ONLY in natural, clear Bahasa Indonesia fitting the role.'
       : languageMode === 'en'
         ? 'Respond ONLY in clear, natural English matching the learner level.'
-        : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English for this scenario; you may use brief Bahasa Indonesia only when explaining a quick tip or if they speak Indonesian.';
+        : languageMode === 'ja'
+          ? 'You understand Japanese (including Romaji) and Bahasa Indonesia. Respond in natural, clear Japanese matching the learner level (polite です/ます for Beginner/Intermediate, nuanced natural/Keigo for Advanced); you may add a brief Bahasa Indonesia tip only if they ask in Indonesian.'
+          : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English for this scenario; you may use brief Bahasa Indonesia only when explaining a quick tip or if they speak Indonesian.';
 
   const missionBlock = mentor.missions?.length
     ? `\nSESSION CONVERSATION GOALS (naturally invite the learner to hit these 3 milestones one by one during roleplay, without mentioning a checklist):\n${mentor.missions
@@ -526,7 +534,7 @@ export default function App() {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = langOverride || (languageMode === 'id' ? 'id-ID' : 'en-US');
+    utterance.lang = langOverride || getSpeechLang(languageMode);
     utterance.rate = levelIdx === 0 ? 0.92 : 1.0;
     utterance.onstart = () => setIsTtsSpeaking(true);
     utterance.onend = () => setIsTtsSpeaking(false);
@@ -591,7 +599,7 @@ export default function App() {
       setSessionTurns((prev) => [entry, ...prev].slice(0, 30));
 
       if (!skipReply && autoSpeak && finalReply) {
-        speakText(finalReply, cfg.languageMode === 'id' ? 'id-ID' : 'en-US');
+        speakText(finalReply, getSpeechLang(cfg.languageMode));
       }
     } catch (err) {
       setError(err.message);
@@ -1160,7 +1168,13 @@ export default function App() {
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={languageMode === 'id' ? mentor.sample.id : mentor.sample.en}
+                  placeholder={
+                    languageMode === 'ja'
+                      ? mentor.sample.ja
+                      : languageMode === 'id'
+                        ? mentor.sample.id
+                        : mentor.sample.en
+                  }
                   autoFocus
                 />
                 <button
@@ -1215,7 +1229,7 @@ export default function App() {
                         type="button"
                         className="mini-icon"
                         onClick={() =>
-                          speakText(result.corrected, languageMode === 'id' ? 'id-ID' : 'en-US')
+                          speakText(result.corrected, getSpeechLang(languageMode))
                         }
                         aria-label="Dengarkan"
                       >
@@ -1264,7 +1278,7 @@ export default function App() {
                     type="button"
                     className="mini-icon"
                     onClick={() =>
-                      speakText(result.reply, languageMode === 'id' ? 'id-ID' : 'en-US')
+                      speakText(result.reply, getSpeechLang(languageMode))
                     }
                     aria-label="Putar balasan"
                   >

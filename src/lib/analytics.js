@@ -1,6 +1,11 @@
 const FILLER_REGEX =
   /\b(um+|uh+|erm+|hmm+|eh+|emm+|eee+|you know|i mean|sort of|kind of|basically|literally|kayak|anu|apa ya|gitu loh)\b/gi;
 
+const JP_FILLER_REGEX =
+  /(?:えー+と|えっと|あのー+|まあ|なんか)|\b(eeto|etto|ano+|maa)\b/gi;
+
+const CJK_CHAR_REGEX = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf]/g;
+
 export const TONE_LABELS = {
   percaya_diri: 'Percaya Diri',
   netral: 'Stabil',
@@ -10,6 +15,12 @@ export const TONE_LABELS = {
 export function countWords(text = '') {
   const cleaned = String(text || '').trim();
   if (!cleaned) return 0;
+  const cjkMatches = cleaned.match(CJK_CHAR_REGEX);
+  if (cjkMatches && cjkMatches.length > 0) {
+    const nonCjk = cleaned.replace(CJK_CHAR_REGEX, ' ').trim();
+    const nonCjkWords = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0;
+    return nonCjkWords + Math.max(1, Math.round(cjkMatches.length / 2.5));
+  }
   return cleaned.split(/\s+/).filter(Boolean).length;
 }
 
@@ -22,6 +33,10 @@ export function analyzeUtteranceFluency(text = '') {
   let match;
   FILLER_REGEX.lastIndex = 0;
   while ((match = FILLER_REGEX.exec(cleaned)) !== null) {
+    matches.push(match[0].toLowerCase());
+  }
+  JP_FILLER_REGEX.lastIndex = 0;
+  while ((match = JP_FILLER_REGEX.exec(cleaned)) !== null) {
     matches.push(match[0].toLowerCase());
   }
 

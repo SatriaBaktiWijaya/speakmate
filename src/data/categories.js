@@ -8,6 +8,7 @@ export const MENTORS = [
     sample: {
       en: 'Yesterday I go to the office and meet my manager to discuss about the report.',
       id: 'Kemarin aku gak sempat datang rapat soalnya lagi ngerjain laporan penting.',
+      ja: '昨日オフィスに行って、マネージャーとレポートについて話しました。',
     },
     missions: [
       { id: 'm1', label: 'Kalimat kompleks', criteria: 'Use a multi-clause sentence with a connector (because, although, when, etc.)' },
@@ -28,6 +29,7 @@ export const MENTORS = [
     sample: {
       en: 'I have 2 years experience as a web developer and I very like building clean products.',
       id: 'Halo, nama saya Satria, saya punya pengalaman 2 tahun di bidang pengembangan web.',
+      ja: 'はじめまして、サトリアと申します。ウェブ開発の経験が2年あります。',
     },
     missions: [
       { id: 'm1', label: 'Perkenalan diri', criteria: 'Introduce yourself, background, or current role clearly' },
@@ -49,6 +51,7 @@ export const MENTORS = [
     sample: {
       en: 'I am go to the gym every morning before work because it makes me feel fresh.',
       id: 'Minggu ini lumayan padat sih, tapi kemarin sempat olahraga pagi biar segar.',
+      ja: '毎朝仕事の前にジムへ行くようにしています。とてもスッキリしますよ。',
     },
     missions: [
       { id: 'm1', label: 'Cerita aktivitas', criteria: 'Share something about your daily routine, hobby, or recent activity' },
@@ -69,6 +72,7 @@ export const MENTORS = [
     sample: {
       en: 'Can I order a coffee please, and could you tell me where is the nearest train station?',
       id: 'Permisi, saya mau pesan es kopi susu satu ya, gulanya sedikit saja.',
+      ja: 'すみません、アイスラテを一つお願いします。砂糖は少なめでいいですか？',
     },
     missions: [
       { id: 'm1', label: 'Pesan / check-in', criteria: 'Order a drink/meal or make a polite hotel/travel request' },
@@ -90,6 +94,7 @@ export const MENTORS = [
     sample: {
       en: 'Let us discuss about the launch timeline because we need more time for testing.',
       id: 'Kita bahas jadwal rilisnya ya, tim masih butuh waktu tambahan untuk pengujian.',
+      ja: 'リリースのスケジュールについて相談したいです。テストにもう少し時間が必要です。',
     },
     missions: [
       { id: 'm1', label: 'Update progres', criteria: 'Give a concise status update on completed or ongoing tasks' },
@@ -111,6 +116,7 @@ export const MENTORS = [
     sample: {
       en: 'Today I want to explain you about our new app that helps people practice English.',
       id: 'Hari ini saya ingin memaparkan aplikasi baru yang membantu latihan berbicara.',
+      ja: '本日は、会話の練習をサポートする新しいアプリについてご紹介します。',
     },
     missions: [
       { id: 'm1', label: 'Opening hook', criteria: 'Deliver a clear opening introducing the topic or problem' },
@@ -131,6 +137,7 @@ export const LANGUAGE_MODES = [
   { id: 'bilingual', label: 'ID + EN', speechLang: 'id-ID' },
   { id: 'en', label: 'EN', speechLang: 'en-US' },
   { id: 'id', label: 'ID', speechLang: 'id-ID' },
+  { id: 'ja', label: 'JP', speechLang: 'ja-JP' },
 ];
 
 export const AI_VOICES = [

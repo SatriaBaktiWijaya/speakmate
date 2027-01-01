@@ -10,7 +10,7 @@ const MAX_TOKEN_BODY_BYTES = 16 * 1024;
 
 const VALID_LEVELS = new Set(['Beginner', 'Intermediate', 'Advanced']);
 const VALID_STRICTNESS = new Set(['Gentle', 'Balanced', 'Strict']);
-const VALID_LANGUAGES = new Set(['bilingual', 'en', 'id']);
+const VALID_LANGUAGES = new Set(['bilingual', 'en', 'id', 'ja']);
 const VALID_VOICES = new Set(['Aoede', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
 const VALID_MISSION_IDS = new Set(['m1', 'm2', 'm3']);
 const VALID_TONES = new Set(['percaya_diri', 'netral', 'ragu']);
@@ -69,31 +69,37 @@ const DEMO_REPLIES = Object.assign(Object.create(null), {
     bilingual: 'Bagus! Ucapkan satu kalimat lagi untuk saya rapikan grammar-nya.',
     en: 'Nice effort! Try another sentence and I will polish the grammar.',
     id: 'Sudah rapi! Silakan ucapkan kalimat lain untuk dicek.',
+    ja: 'いいですね！もう一つ文を話してみてください。自然な日本語に整えますよ。',
   },
   'Job Interview': {
     bilingual: 'Terima kasih! Bisa ceritakan satu tantangan kerja yang pernah Anda selesaikan?',
     en: 'Thanks for sharing. Tell me about a difficult challenge you solved at work.',
     id: 'Terima kasih. Bisa ceritakan satu tantangan terbesar yang pernah Anda selesaikan?',
+    ja: 'ありがとうございます。これまでの仕事で乗り越えた大きな課題について教えていただけますか？',
   },
   'Daily Chat': {
     bilingual: 'Seru banget! What do you usually do to relax on weekends?',
     en: 'Sounds great! What do you usually like to do on weekends?',
     id: 'Asyik juga! Biasanya akhir pekan kamu paling suka ngapain?',
+    ja: '素敵ですね！普段、週末はどんなふうに過ごしていますか？',
   },
   'Travel & Café': {
     bilingual: 'Of course! Mau kopi panas atau dingin?',
     en: 'Sure thing! Would you like that iced or hot?',
     id: 'Baik! Kopinya mau disajikan panas atau dingin?',
+    ja: 'かしこまりました！サイズはトールとグランデ、どちらになさいますか？',
   },
   'Business Meeting': {
     bilingual: 'Noted. What is our target date for the next milestone?',
     en: 'Good point. Should we lock the timeline before Friday?',
     id: 'Baik, tercatat. Kapan target kita untuk milestone berikutnya?',
+    ja: '承知しました。次のマイルストーンの予定日はいつにしましょうか？',
   },
   Presentation: {
     bilingual: 'Opening yang kuat! What is the key takeaway for your audience?',
     en: 'Strong opening! What is the one takeaway you want the audience to remember?',
     id: 'Pembukaan yang menarik! Apa satu pesan utama untuk audiens Anda?',
+    ja: '素晴らしい導入ですね！聞き手に一番伝えたいポイントは何ですか？',
   },
 });
 
@@ -192,6 +198,10 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
 }
 
 function demoCorrect(text, languageMode) {
+  if (languageMode === 'ja') {
+    const trimmed = text.trim();
+    return /[。！？.!?]$/.test(trimmed) ? trimmed : `${trimmed}。`;
+  }
   if (languageMode === 'id') {
     return text
       .replace(/\bgak\b/gi, 'tidak')
@@ -212,6 +222,13 @@ function demoCorrect(text, languageMode) {
 }
 
 function buildLanguageGuidance(languageMode) {
+  if (languageMode === 'ja') {
+    return `Language Mode: Japanese (日本語).
+- The user may speak/write in Japanese (Kanji/Kana), Romaji, or Bahasa Indonesia.
+- Polish or translate their input into natural, level-appropriate Japanese (polite です/ます for Beginner/Intermediate; natural/Keigo for Advanced) in "corrected" using pure Japanese script (Kanji/Kana only, NO Romaji inside "corrected" so speech synthesis reads it cleanly).
+- In "explanation", include the Romaji reading in parentheses followed by 1 concise grammar/usage tip in Bahasa Indonesia (e.g., "Romaji: ... — ...").
+- Write "reply" in natural Japanese fitting the mentor role (1-2 concise sentences).`;
+  }
   if (languageMode === 'id') {
     return `Language Mode: Bahasa Indonesia.
 - Refine the user's Indonesian sentence to sound clear, natural, and appropriate for the category.
@@ -234,7 +251,9 @@ function buildAuthoritativeLiveInstruction({ category, level, strictness, langua
       ? 'Respond ONLY in natural, clear Bahasa Indonesia fitting the role.'
       : languageMode === 'en'
         ? 'Respond ONLY in clear, natural English matching the learner level.'
-        : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English; you may use brief Bahasa Indonesia when explaining a quick tip or if they speak Indonesian.';
+        : languageMode === 'ja'
+          ? 'You understand Japanese (including Romaji) and Bahasa Indonesia. Respond in natural, clear Japanese matching the learner level (polite です/ます for Beginner/Intermediate, nuanced natural/Keigo for Advanced); you may add a brief Bahasa Indonesia tip only if they ask in Indonesian.'
+          : 'You understand BOTH Bahasa Indonesia and English seamlessly. Help the learner speak natural English; you may use brief Bahasa Indonesia when explaining a quick tip or if they speak Indonesian.';
 
   const guardrail = CATEGORY_GUARDRAILS[category];
   const customBlock = customContext

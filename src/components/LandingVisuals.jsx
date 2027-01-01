@@ -154,11 +154,12 @@ export function TopicGuardrailVisual() {
 }
 
 /**
- * 4. Bilingual ID <-> EN Bridge Diorama
+ * 4. Multi-Language ID <-> EN / JP Bridge Diorama
  */
 const BILINGUAL_PAIRS = [
-  { id: '“Halo, nama saya…”', en: '“Hi, my name is…”' },
-  { id: '“Pesan es kopi satu”', en: '“One iced coffee, please”' },
+  { id: '“Halo, nama saya…”', target: '“Hi, my name is…”', toCode: 'EN' },
+  { id: '“Pesan es kopi satu”', target: '“アイスコーヒーを一つください”', toCode: 'JP' },
+  { id: '“Boleh minta menunya?”', target: '“Could I see the menu, please?”', toCode: 'EN' },
 ];
 
 export function BilingualBridgeVisual() {
@@ -182,8 +183,8 @@ export function BilingualBridgeVisual() {
           <span className="bi-dot" />
         </div>
         <div className="bi-pill en">
-          <span className="bi-code en">EN</span>
-          <span className="bi-phrase">{pair.en}</span>
+          <span className="bi-code en">{pair.toCode}</span>
+          <span className="bi-phrase">{pair.target}</span>
         </div>
       </div>
     </div>
